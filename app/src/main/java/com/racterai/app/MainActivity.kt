@@ -1,6 +1,7 @@
 package com.racterai.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -30,6 +31,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LifecycleOwner
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,6 +70,7 @@ fun RacterApp() {
     val prefs = remember { context.getSharedPreferences("racter_settings", 0) }
     var apiKey by remember { mutableStateOf(prefs.getString("cohere_key", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
+    var showVideoCall by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -107,6 +115,12 @@ fun RacterApp() {
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = spoken
     }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showVideoCall = true
+        else error = "Video Call के लिए Camera permission ज़रूरी है।"
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -147,6 +161,10 @@ fun RacterApp() {
                         }
                     },
                     actions = {
+                        IconButton(onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) showVideoCall = true
+                            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = Violet) }
                         IconButton(onClick = {
                             voiceReplies = !voiceReplies
                             prefs.edit().putBoolean("voice_replies", voiceReplies).apply()
@@ -238,6 +256,9 @@ fun RacterApp() {
                 }
             }
         ) { padding ->
+            if (showVideoCall) {
+                CameraCallScreen(onEndCall = { showVideoCall = false })
+            } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -292,6 +313,7 @@ fun RacterApp() {
                     Text(error, color = Color(0xFFFF9B9B), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 }
             }
+            }
         }
 
         if (showSettings) {
@@ -326,6 +348,38 @@ fun RacterApp() {
                     TextButton(onClick = { showSettings = false }) { Text("Cancel", color = Muted) }
                 }
             )
+        }
+    }
+}
+
+
+@Composable
+fun CameraCallScreen(onEndCall: () -> Unit) {
+    val context = LocalContext.current
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
+    var cameraError by remember { mutableStateOf("") }
+    LaunchedEffect(previewView) {
+        val providerFuture = ProcessCameraProvider.getInstance(context)
+        providerFuture.addListener({
+            try {
+                val provider = providerFuture.get()
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                provider.unbindAll()
+                provider.bindToLifecycle(context as LifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+            } catch (e: Exception) { cameraError = "Camera शुरू नहीं हो पाया" }
+        }, ContextCompat.getMainExecutor(context))
+    }
+    Box(Modifier.fillMaxSize().background(Ink)) {
+        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AvatarOrb(Modifier.size(92.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("Priya", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("AI Video Call", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+        }
+        if (cameraError.isNotBlank()) Text(cameraError, color = Color.White, modifier = Modifier.align(Alignment.Center))
+        FilledIconButton(onClick = onEndCall, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp).size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D))) {
+            Icon(Icons.Default.CallEnd, contentDescription = "End call", tint = Color.White)
         }
     }
 }
