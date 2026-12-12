@@ -93,7 +93,7 @@ fun RacterApp() {
             } catch (_: Exception) { restored.clear() }
         }
         mutableStateListOf<ChatMessage>().apply {
-            if (restored.isEmpty()) add(ChatMessage("नमस्ते! मैं प्रिया हूँ। 💜 आज आप किस बारे में बात करना चाहेंगे?", false))
+            if (restored.isEmpty()) add(ChatMessage("नमस्ते! मैं Ara 3D हूँ। 💜 आज आप किस बारे में बात करना चाहेंगे?", false))
             else addAll(restored)
         }
     }
@@ -141,7 +141,7 @@ fun RacterApp() {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "प्रिया से बोलकर बात करें")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Ara 3D से बोलकर बात करें")
             }
             try { speechLauncher.launch(intent) } catch (_: Exception) {
                 error = "इस फोन में Speech Recognition उपलब्ध नहीं है।"
@@ -165,11 +165,11 @@ fun RacterApp() {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Priya3DAvatar(Modifier.size(48.dp), isSpeaking = priyaSpeaking)
+                            Ara 3D3DAvatar(Modifier.size(48.dp), isSpeaking = priyaSpeaking)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("RacterAI", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                Text("Priya • AI Companion", color = Muted, fontSize = 11.sp)
+                                Text("Ara 3D • AI Companion", color = Muted, fontSize = 11.sp)
                             }
                         }
                     },
@@ -206,7 +206,7 @@ fun RacterApp() {
                                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                                     cursorBrush = Brush.verticalGradient(listOf(Violet, Violet)),
                                     decorationBox = { inner ->
-                                        if (draft.isEmpty()) Text("प्रिया से कुछ पूछें...", color = Muted, fontSize = 14.sp)
+                                        if (draft.isEmpty()) Text("Ara 3D से कुछ पूछें...", color = Muted, fontSize = 14.sp)
                                         inner()
                                     }
                                 )
@@ -218,7 +218,7 @@ fun RacterApp() {
                                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "प्रिया से बोलकर बात करें")
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Ara 3D से बोलकर बात करें")
                                 }
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                     try { speechLauncher.launch(intent) } catch (_: Exception) { error = "इस फोन में Speech Recognition उपलब्ध नहीं है।" }
@@ -274,9 +274,9 @@ fun RacterApp() {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Priya3DAvatar(Modifier.fillMaxWidth().height(190.dp), isSpeaking = priyaSpeaking)
+                    Ara 3D3DAvatar(Modifier.fillMaxWidth().height(190.dp), isSpeaking = priyaSpeaking)
                     Spacer(Modifier.height(8.dp))
-                    Text("Priya", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text("Ara 3D", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text("आपकी AI साथी", color = Muted, fontSize = 12.sp)
                 }
                 HorizontalDivider(color = Color(0xFF292E43))
@@ -315,7 +315,7 @@ fun RacterApp() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(16.dp), color = Violet, strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("प्रिया जवाब लिख रही हैं...", color = Muted, fontSize = 12.sp)
+                            Text("Ara 3D जवाब लिख रही हैं...", color = Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -390,13 +390,13 @@ fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
                 Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Priya3DAvatar(Modifier.fillMaxSize(), isSpeaking = isSpeaking)
+                Ara 3D3DAvatar(Modifier.fillMaxSize(), isSpeaking = isSpeaking)
             }
             Spacer(Modifier.height(12.dp))
-            Text("Priya", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("Ara 3D", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (isSpeaking) "प्रिया आपसे बात कर रही हैं..." else "आपकी AI साथी • कॉल पर हैं",
+                if (isSpeaking) "Ara 3D आपसे बात कर रही हैं..." else "आपकी AI साथी • कॉल पर हैं",
                 color = Color(0xFFD2C8FF), fontSize = 13.sp
             )
             Spacer(Modifier.height(30.dp))
@@ -413,7 +413,7 @@ fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
 }
 
 @Composable
-fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
+fun Ara 3D3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
     val pulse = rememberInfiniteTransition(label = "priya_voice_pulse")
     val glowAlpha by pulse.animateFloat(
         initialValue = 0.22f, targetValue = 0.9f,
@@ -480,7 +480,7 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 VRMUtils.combineSkeletons(gltf.scene);
                 scene.add(vrm.scene);
 
-                // Give Priya a consistent black hairstyle by darkening VRM hair materials.
+                // Give Ara 3D a consistent black hairstyle by darkening VRM hair materials.
                 vrm.scene.traverse(object => {
                   if (!object.isMesh || !object.material) return;
                   const materials = Array.isArray(object.material) ? object.material : [object.material];
@@ -510,7 +510,7 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 const gown = new THREE.Mesh(new THREE.LatheGeometry(gownProfile, 48), gownMaterial);
                 gown.position.set(0, 0.02, -0.015);
                 gown.scale.set(1, 1, 0.72);
-                gown.name = 'PriyaFloorLengthGown';
+                gown.name = 'Ara 3DFloorLengthGown';
                 vrm.scene.add(gown);
 
                 vrm.scene.rotation.y = Math.PI;
@@ -521,17 +521,17 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 const manager = vrm.expressionManager;
                 if (manager) {
                   manager.setValue('happy', 0.12);
-                  window.PriyaBridge?.onFacialSupport(true);
+                  window.Ara 3DBridge?.onFacialSupport(true);
                 } else {
-                  window.PriyaBridge?.onFacialSupport(false);
+                  window.Ara 3DBridge?.onFacialSupport(false);
                 }
-                window.PriyaBridge?.onModelLoaded();
+                window.Ara 3DBridge?.onModelLoaded();
               },
               undefined,
-              error => { console.error(error); window.PriyaBridge?.onModelError(); }
+              error => { console.error(error); window.Ara 3DBridge?.onModelError(); }
             );
 
-            window.setPriyaSpeaking = value => { speaking = !!value; };
+            window.setAra 3DSpeaking = value => { speaking = !!value; };
             function resize() {
               const w = window.innerWidth, h = window.innerHeight;
               renderer.setSize(w, h, false);
@@ -597,7 +597,7 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                         fun onFacialSupport(supported: Boolean) { post { facialSupport = supported } }
                         @android.webkit.JavascriptInterface
                         fun onModelError() { post { modelFailed = true; modelLoaded = false } }
-                    }, "PriyaBridge")
+                    }, "Ara 3DBridge")
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(
                             view: WebView?, request: android.webkit.WebResourceRequest?,
@@ -610,7 +610,7 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 }
             },
             update = { view ->
-                view.evaluateJavascript("if (window.setPriyaSpeaking) window.setPriyaSpeaking($isSpeaking);", null)
+                view.evaluateJavascript("if (window.setAra 3DSpeaking) window.setAra 3DSpeaking($isSpeaking);", null)
             }
         )
         if (!modelLoaded && !modelFailed) {
@@ -661,7 +661,7 @@ private fun cohereReply(apiKey: String, history: List<ChatMessage>, prompt: Stri
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/json")
         val messageArray = JSONArray()
-        messageArray.put(JSONObject().put("role", "system").put("content", "You are Priya, a warm, affectionate, playful and respectful AI companion. Reply naturally in the user\u0027s language, especially Hindi. Be lightly teasing and witty when appropriate, use gentle humor and caring homely conversation (tea, cooking, daily routines, relaxing, checking in), but never claim to physically perform real-world activities. Keep replies natural and not overly flirty. Match the user\u0027s mood."))
+        messageArray.put(JSONObject().put("role", "system").put("content", "You are Ara 3D, a warm, affectionate, playful and respectful AI companion. Reply naturally in the user\u0027s language, especially Hindi. Be lightly teasing and witty when appropriate, use gentle humor and caring homely conversation (tea, cooking, daily routines, relaxing, checking in), but never claim to physically perform real-world activities. Keep replies natural and not overly flirty. Match the user\u0027s mood."))
         history.forEach {
             messageArray.put(JSONObject().put("role", if (it.fromUser) "user" else "assistant").put("content", it.text))
         }
