@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.google.android.filament.Filament
 import com.google.android.filament.utils.ModelViewer
+import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -92,7 +94,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
  }
  override fun onDestroy() { stopVoice(); recognizer?.destroy(); tts?.shutdown(); super.onDestroy() }
- companion object { @Volatile var pendingVoiceText: String? = null }
+ companion object {
+  init {
+   // Filament and its utility materials must be initialized before ModelViewer creates an Engine.
+   Filament.init()
+   Utils.init()
+  }
+  @Volatile var pendingVoiceText: String? = null
+ }
 }
 
 @Composable
@@ -215,13 +224,31 @@ private fun FilamentAvatar() {
     try {
      ctx.assets.open("ara.glb").use { stream -> viewer.loadModelGlb(ByteBuffer.wrap(stream.readBytes())); modelLoaded = true }
     } catch (_: Exception) { modelLoaded = false }
+    val choreographer = android.view.Choreographer.getInstance()
     val frame = object : android.view.Choreographer.FrameCallback {
-     override fun doFrame(frameTimeNanos: Long) { viewer.render(frameTimeNanos); android.view.Choreographer.getInstance().postFrameCallback(this) }
+     override fun doFrame(frameTimeNanos: Long) {
+      if (!surface.isAttachedToWindow) return
+      try {
+       viewer.render(frameTimeNanos)
+       choreographer.postFrameCallback(this)
+      } catch (_: Throwable) {
+       // Keep a renderer failure from terminating the whole Compose activity.
+      }
+     }
     }
-    surface.post { android.view.Choreographer.getInstance().postFrameCallback(frame) }
-    surface.setOnTouchListener { _, event -> viewer.onTouchEvent(event); true }
+    surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+     override fun onViewAttachedToWindow(v: android.view.View) {
+      choreographer.removeFrameCallback(frame)
+      choreographer.postFrameCallback(frame)
+     }
+     override fun onViewDetachedFromWindow(v: android.view.View) {
+      choreographer.removeFrameCallback(frame)
+     }
+    })
+    surface.setOnTouchListener(viewer)
+    surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
     surface.tag = frame
-   } catch (_: Exception) { }
+   } catch (_: Throwable) { }
    surface
   })
   if (!modelLoaded) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
