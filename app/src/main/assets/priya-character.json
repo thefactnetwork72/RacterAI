@@ -1,0 +1,26 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Female Executive",
+  "params": {
+    "name": "Priya",
+    "seed": 2712,
+    "gender": 0,
+    "age": 0.5,
+    "muscle": 0.35,
+    "weight": 0.45,
+    "height": 0.5,
+    "hair": "long01",
+    "hairColor": "#17131F",
+    "hairTint": "#17131F",
+    "outfit": "toigo_dress_with_tiered_skirt",
+    "outfitTint": "#39245F",
+    "outfitPattern": "solid",
+    "detail": "medium",
+    "rig": "full",
+    "faceBones": true,
+    "restPose": "A",
+    "animations": true
+  }
+}
