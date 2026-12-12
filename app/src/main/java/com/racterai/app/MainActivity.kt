@@ -1,11 +1,9 @@
 package com.racterai.app
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -39,11 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.LifecycleOwner
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -139,12 +132,6 @@ fun RacterApp() {
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = spoken
     }
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) showVideoCall = true
-        else error = "Video Call के लिए Camera permission ज़रूरी है।"
-    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -185,10 +172,7 @@ fun RacterApp() {
                         }
                     },
                     actions = {
-                        IconButton(onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) showVideoCall = true
-                            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = Violet) }
+                        IconButton(onClick = { showVideoCall = true }) { Icon(Icons.Default.Videocam, contentDescription = "AI video call", tint = Violet) }
                         IconButton(onClick = {
                             voiceReplies = !voiceReplies
                             prefs.edit().putBoolean("voice_replies", voiceReplies).apply()
@@ -391,31 +375,41 @@ fun RacterApp() {
 
 @Composable
 fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
-    val context = LocalContext.current
-    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
-    var cameraError by remember { mutableStateOf("") }
-    LaunchedEffect(previewView) {
-        val providerFuture = ProcessCameraProvider.getInstance(context)
-        providerFuture.addListener({
-            try {
-                val provider = providerFuture.get()
-                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                provider.unbindAll()
-                provider.bindToLifecycle(context as LifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
-            } catch (e: Exception) { cameraError = "Camera शुरू नहीं हो पाया" }
-        }, ContextCompat.getMainExecutor(context))
-    }
-    Box(Modifier.fillMaxSize().background(Ink)) {
-        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Priya3DAvatar(Modifier.size(190.dp), isSpeaking = isSpeaking)
-            Spacer(Modifier.height(8.dp))
-            Text("Priya", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(if (isSpeaking) "प्रिया बोल रही हैं..." else "AI Video Call", color = if (isSpeaking) Color(0xFFD2C8FF) else Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
-        }
-        if (cameraError.isNotBlank()) Text(cameraError, color = Color.White, modifier = Modifier.align(Alignment.Center))
-        FilledIconButton(onClick = onEndCall, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp).size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D))) {
-            Icon(Icons.Default.CallEnd, contentDescription = "End call", tint = Color.White)
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF17142B), Ink, Color(0xFF241B3D))
+        )
+    ) {
+        // AI-only portrait call: no camera preview and no camera permission request.
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("AI VIDEO CALL", color = Color(0xFFC8B9FF), fontSize = 11.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.height(18.dp))
+            Box(
+                Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Priya3DAvatar(Modifier.fillMaxSize(), isSpeaking = isSpeaking)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Priya", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (isSpeaking) "प्रिया आपसे बात कर रही हैं..." else "आपकी AI साथी • कॉल पर हैं",
+                color = Color(0xFFD2C8FF), fontSize = 13.sp
+            )
+            Spacer(Modifier.height(30.dp))
+            FilledIconButton(
+                onClick = onEndCall,
+                modifier = Modifier.size(68.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D))
+            ) {
+                Icon(Icons.Default.CallEnd, contentDescription = "End AI call", tint = Color.White)
+            }
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
