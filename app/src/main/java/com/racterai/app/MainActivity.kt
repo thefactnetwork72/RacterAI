@@ -1,8 +1,15 @@
 package com.racterai.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +38,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 private val Ink = Color(0xFF101426)
 private val Violet = Color(0xFF7767F7)
@@ -57,19 +66,71 @@ fun RacterApp() {
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var voiceReplies by remember { mutableStateOf(prefs.getBoolean("voice_replies", true)) }
+    var ttsReady by remember { mutableStateOf(false) }
     val messages = remember {
-        mutableStateListOf(
-            ChatMessage("नमस्ते! मैं प्रिया हूँ। 💜 आज आप किस बारे में बात करना चाहेंगे?", false)
-        )
+        val saved = prefs.getString("chat_history", null)
+        val restored = mutableListOf<ChatMessage>()
+        if (!saved.isNullOrBlank()) {
+            try {
+                val array = JSONArray(saved)
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    restored.add(ChatMessage(item.optString("text"), item.optBoolean("fromUser")))
+                }
+            } catch (_: Exception) { restored.clear() }
+        }
+        mutableStateListOf<ChatMessage>().apply {
+            if (restored.isEmpty()) add(ChatMessage("नमस्ते! मैं प्रिया हूँ। 💜 आज आप किस बारे में बात करना चाहेंगे?", false))
+            else addAll(restored)
+        }
     }
     val scope = rememberCoroutineScope()
+    val tts = remember(context) {
+        TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            val languageResult = tts.setLanguage(Locale("hi", "IN"))
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale.getDefault())
+            }
+        }
+    }
+    DisposableEffect(tts) {
+        onDispose { tts.stop(); tts.shutdown() }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) draft = spoken
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "प्रिया से बोलकर बात करें")
+            }
+            try { speechLauncher.launch(intent) } catch (_: Exception) {
+                error = "इस फोन में Speech Recognition उपलब्ध नहीं है।"
+            }
+        } else error = "Voice Input के लिए Microphone permission ज़रूरी है।"
+    }
+
+    LaunchedEffect(messages.size) {
+        val array = JSONArray()
+        messages.forEach { array.put(JSONObject().put("text", it.text).put("fromUser", it.fromUser)) }
+        prefs.edit().putString("chat_history", array.toString()).apply()
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Violet,
-        background = Ink,
-        surface = SurfaceDark,
-        onBackground = Color.White,
-        onSurface = Color.White
+        primary = Violet, background = Ink, surface = SurfaceDark,
+        onBackground = Color.White, onSurface = Color.White
     )) {
         Scaffold(
             containerColor = Ink,
@@ -86,6 +147,16 @@ fun RacterApp() {
                         }
                     },
                     actions = {
+                        IconButton(onClick = {
+                            voiceReplies = !voiceReplies
+                            prefs.edit().putBoolean("voice_replies", voiceReplies).apply()
+                        }) {
+                            Icon(
+                                if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                                contentDescription = "Voice replies",
+                                tint = if (voiceReplies) Violet else Muted
+                            )
+                        }
                         IconButton(onClick = { showSettings = true }) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
                         }
@@ -99,15 +170,10 @@ fun RacterApp() {
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            color = SurfaceDark,
-                            shape = RoundedCornerShape(26.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        Surface(color = SurfaceDark, shape = RoundedCornerShape(26.dp), modifier = Modifier.weight(1f)) {
                             Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                                 BasicTextField(
-                                    value = draft,
-                                    onValueChange = { draft = it },
+                                    value = draft, onValueChange = { draft = it },
                                     modifier = Modifier.weight(1f),
                                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                                     cursorBrush = Brush.verticalGradient(listOf(Violet, Violet)),
@@ -118,7 +184,21 @@ fun RacterApp() {
                                 )
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
+                        FilledIconButton(
+                            onClick = {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "प्रिया से बोलकर बात करें")
+                                }
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    try { speechLauncher.launch(intent) } catch (_: Exception) { error = "इस फोन में Speech Recognition उपलब्ध नहीं है।" }
+                                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = SurfaceDark)
+                        ) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Color.White) }
+                        Spacer(Modifier.width(6.dp))
                         FilledIconButton(
                             onClick = {
                                 val prompt = draft.trim()
@@ -133,12 +213,11 @@ fun RacterApp() {
                                                 cohereReply(apiKey, messages.dropLast(1).takeLast(12), prompt)
                                             }
                                             messages.add(ChatMessage(answer, false))
+                                            if (voiceReplies && ttsReady) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "racter_reply")
                                         } catch (e: Exception) {
                                             error = e.message ?: "कनेक्शन में समस्या आई।"
                                             messages.add(ChatMessage("माफ़ कीजिए, अभी जवाब नहीं मिल पाया। Settings में Cohere API key जाँचें।", false))
-                                        } finally {
-                                            busy = false
-                                        }
+                                        } finally { busy = false }
                                     }
                                 }
                             },
@@ -154,9 +233,7 @@ fun RacterApp() {
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Text chat", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.width(18.dp))
-                        Text("Voice & video features are being built", color = Muted, fontSize = 11.sp)
+                        Text(if (voiceReplies) "Hindi voice input • Voice replies ON" else "Hindi voice input • Voice replies OFF", color = Muted, fontSize = 11.sp)
                     }
                 }
             }
@@ -180,7 +257,8 @@ fun RacterApp() {
                     items(messages) { message ->
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
+                            horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
                                 color = if (message.fromUser) Violet else SurfaceDark,
@@ -193,15 +271,20 @@ fun RacterApp() {
                             ) {
                                 Text(message.text, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
                             }
+                            if (!message.fromUser) {
+                                IconButton(onClick = {
+                                    if (ttsReady) tts.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, "racter_message")
+                                }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.Default.VolumeUp, contentDescription = "Speak message", tint = Muted)
+                                }
+                            }
                         }
                     }
-                    if (busy) {
-                        item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(16.dp), color = Violet, strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("प्रिया जवाब लिख रही हैं...", color = Muted, fontSize = 12.sp)
-                            }
+                    if (busy) item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), color = Violet, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("प्रिया जवाब लिख रही हैं...", color = Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -221,19 +304,16 @@ fun RacterApp() {
                         Text("Cohere API Key", color = Color.White, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
-                            value = apiKey,
-                            onValueChange = { apiKey = it },
-                            placeholder = { Text("अपनी Cohere API key डालें") },
-                            singleLine = true,
+                            value = apiKey, onValueChange = { apiKey = it },
+                            placeholder = { Text("अपनी Cohere API key डालें") }, singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = Violet,
-                                unfocusedBorderColor = Muted
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = Violet, unfocusedBorderColor = Muted
                             )
                         )
                         Spacer(Modifier.height(8.dp))
                         Text("Key इसी फोन में सेव होगी। इसे GitHub पर अपलोड न करें।", color = Muted, fontSize = 11.sp)
+                        Text("Chat History इसी फोन में अपने-आप सेव होती है।", color = Muted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = {
@@ -280,17 +360,13 @@ private fun cohereReply(apiKey: String, history: List<ChatMessage>, prompt: Stri
         connection.setRequestProperty("Authorization", "Bearer $apiKey")
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/json")
-
         val messageArray = JSONArray()
         messageArray.put(JSONObject().put("role", "system").put("content", "You are Priya, a warm, helpful AI companion. Reply naturally in the language used by the user, especially Hindi when they use Hindi."))
         history.forEach {
             messageArray.put(JSONObject().put("role", if (it.fromUser) "user" else "assistant").put("content", it.text))
         }
         messageArray.put(JSONObject().put("role", "user").put("content", prompt))
-        val body = JSONObject()
-            .put("model", "command-a-03-2025")
-            .put("messages", messageArray)
-            .put("temperature", 0.7)
+        val body = JSONObject().put("model", "command-a-03-2025").put("messages", messageArray).put("temperature", 0.7)
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -299,14 +375,11 @@ private fun cohereReply(apiKey: String, history: List<ChatMessage>, prompt: Stri
             val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
             throw IllegalStateException("Cohere error ($status): $detail")
         }
-        val json = JSONObject(response)
-        val content = json.getJSONObject("message").getJSONArray("content")
+        val content = JSONObject(response).getJSONObject("message").getJSONArray("content")
         for (i in 0 until content.length()) {
             val item = content.getJSONObject(i)
             if (item.optString("type") == "text") return item.optString("text")
         }
         return "मुझे जवाब नहीं मिला। कृपया फिर कोशिश करें।"
-    } finally {
-        connection.disconnect()
-    }
+    } finally { connection.disconnect() }
 }
