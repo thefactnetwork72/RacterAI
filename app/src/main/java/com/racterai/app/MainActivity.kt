@@ -278,7 +278,7 @@ fun RacterApp() {
             }
         ) { padding ->
             if (showVideoCall) {
-                CameraCallScreen(onEndCall = { showVideoCall = false })
+                CameraCallScreen(isSpeaking = priyaSpeaking, onEndCall = { showVideoCall = false })
             } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 Column(
@@ -375,7 +375,7 @@ fun RacterApp() {
 
 
 @Composable
-fun CameraCallScreen(onEndCall: () -> Unit) {
+fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
     val context = LocalContext.current
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var cameraError by remember { mutableStateOf("") }
@@ -393,10 +393,10 @@ fun CameraCallScreen(onEndCall: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Ink)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.TopCenter).padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Priya3DAvatar(Modifier.size(190.dp))
+            Priya3DAvatar(Modifier.size(190.dp), isSpeaking = isSpeaking)
             Spacer(Modifier.height(8.dp))
             Text("Priya", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("AI Video Call", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+            Text(if (isSpeaking) "प्रिया बोल रही हैं..." else "AI Video Call", color = if (isSpeaking) Color(0xFFD2C8FF) else Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
         }
         if (cameraError.isNotBlank()) Text(cameraError, color = Color.White, modifier = Modifier.align(Alignment.Center))
         FilledIconButton(onClick = onEndCall, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp).size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D))) {
