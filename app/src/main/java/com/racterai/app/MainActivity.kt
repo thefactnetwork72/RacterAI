@@ -9,11 +9,13 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +81,7 @@ fun RacterApp() {
     var error by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(prefs.getBoolean("voice_replies", true)) }
     var ttsReady by remember { mutableStateOf(false) }
+    var priyaSpeaking by remember { mutableStateOf(false) }
     val messages = remember {
         val saved = prefs.getString("chat_history", null)
         val restored = mutableListOf<ChatMessage>()
@@ -98,6 +102,21 @@ fun RacterApp() {
     val scope = rememberCoroutineScope()
     val tts = remember(context) {
         TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(tts) {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                context.mainExecutor.execute { priyaSpeaking = true }
+            }
+            override fun onDone(utteranceId: String?) {
+                context.mainExecutor.execute { priyaSpeaking = false }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                context.mainExecutor.execute { priyaSpeaking = false }
+            }
+        })
+        onDispose { tts.setOnUtteranceProgressListener(null) }
     }
     LaunchedEffect(ttsReady) {
         if (ttsReady) {
@@ -154,7 +173,7 @@ fun RacterApp() {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Priya3DAvatar(Modifier.size(48.dp))
+                            Priya3DAvatar(Modifier.size(48.dp), isSpeaking = priyaSpeaking)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("RacterAI", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -266,7 +285,7 @@ fun RacterApp() {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Priya3DAvatar(Modifier.fillMaxWidth().height(190.dp))
+                    Priya3DAvatar(Modifier.fillMaxWidth().height(190.dp), isSpeaking = priyaSpeaking)
                     Spacer(Modifier.height(8.dp))
                     Text("Priya", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text("आपकी AI साथी", color = Muted, fontSize = 12.sp)
@@ -387,7 +406,13 @@ fun CameraCallScreen(onEndCall: () -> Unit) {
 }
 
 @Composable
-fun Priya3DAvatar(modifier: Modifier = Modifier) {
+fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
+    val pulse = rememberInfiniteTransition(label = "priya_voice_pulse")
+    val glowAlpha by pulse.animateFloat(
+        initialValue = 0.22f, targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
+        label = "priya_voice_glow"
+    )
     val html = remember {
         """
         <!doctype html>
@@ -417,21 +442,29 @@ fun Priya3DAvatar(modifier: Modifier = Modifier) {
         </html>
         """.trimIndent()
     }
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            WebView(context).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                webViewClient = WebViewClient()
-                loadDataWithBaseURL("https://racterai.app/", html, "text/html", "UTF-8", null)
-            }
-        },
-        update = { }
-    )
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    webViewClient = WebViewClient()
+                    loadDataWithBaseURL("https://racterai.app/", html, "text/html", "UTF-8", null)
+                }
+            },
+            update = { }
+        )
+        if (isSpeaking) {
+            Box(
+                Modifier.fillMaxSize(0.96f)
+                    .border(3.dp, Violet.copy(alpha = glowAlpha), CircleShape)
+            )
+        }
+    }
 }
 
 @Composable
