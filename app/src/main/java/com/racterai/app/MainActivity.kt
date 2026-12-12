@@ -1,0 +1,275 @@
+package com.racterai.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.google.android.filament.utils.ModelViewer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+
+private val Night = Color(0xFF10131B)
+private val Panel = Color(0xFF1B2230)
+private val Accent = Color(0xFFB8A2FF)
+
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+ private var tts: TextToSpeech? = null
+ private var recognizer: SpeechRecognizer? = null
+ private var speechReady = false
+ override fun onCreate(savedInstanceState: Bundle?) {
+  super.onCreate(savedInstanceState)
+  tts = TextToSpeech(this, this)
+  setContent { AraHome({ speak(it) }, { startListening() }, { stopVoice() }) }
+ }
+ override fun onInit(status: Int) { speechReady = status == TextToSpeech.SUCCESS }
+ private fun speak(text: String) { if (speechReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ara_reply") }
+ private fun stopVoice() { recognizer?.cancel(); tts?.stop() }
+ private fun startListening() {
+  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+   requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
+  }
+  if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+   Toast.makeText(this, "Speech recognition is not available", Toast.LENGTH_LONG).show(); return
+  }
+  recognizer?.destroy()
+  recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+   sr.setRecognitionListener(object : RecognitionListener {
+    override fun onReadyForSpeech(params: Bundle?) {}
+    override fun onBeginningOfSpeech() {}
+    override fun onRmsChanged(rmsdB: Float) {}
+    override fun onBufferReceived(buffer: ByteArray?) {}
+    override fun onEndOfSpeech() {}
+    override fun onError(error: Int) {}
+    override fun onResults(results: Bundle?) {
+     pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+    }
+    override fun onPartialResults(partialResults: Bundle?) {}
+    override fun onEvent(eventType: Int, params: Bundle?) {}
+   })
+   val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+   }
+   sr.startListening(intent)
+  }
+ }
+ override fun onDestroy() { stopVoice(); recognizer?.destroy(); tts?.shutdown(); super.onDestroy() }
+ companion object { @Volatile var pendingVoiceText: String? = null }
+}
+
+@Composable
+private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () -> Unit) {
+ val context = androidx.compose.ui.platform.LocalContext.current
+ val prefs = remember { context.getSharedPreferences("ara_settings", 0) }
+ var name by remember { mutableStateOf(prefs.getString("display_name", "You") ?: "You") }
+ var photoUri by remember { mutableStateOf(prefs.getString("photo_uri", null)) }
+ var apiKey by remember { mutableStateOf(prefs.getString("cohere_key", "") ?: "") }
+ var personality by remember { mutableStateOf(prefs.getString("personality", "Warm, playful, caring and natural.") ?: "") }
+ var language by remember { mutableStateOf(prefs.getString("language", "Hinglish") ?: "Hinglish") }
+ var showSettings by remember { mutableStateOf(false) }
+ var showProfile by remember { mutableStateOf(false) }
+ var micOn by remember { mutableStateOf(false) }
+ var speakerOn by remember { mutableStateOf(true) }
+ var input by remember { mutableStateOf("") }
+ var reply by remember { mutableStateOf("Hi! Main Ara hoon. Aaj tumhara din kaisa raha?") }
+ var busy by remember { mutableStateOf(false) }
+ var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+ val scope = rememberCoroutineScope()
+ val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+  uri?.let { photoUri = it.toString(); prefs.edit().putString("photo_uri", photoUri).apply() }
+ }
+ val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+  if (granted) onListen() else Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
+ }
+ LaunchedEffect(Unit) {
+  while (true) {
+   val words = MainActivity.pendingVoiceText
+   if (!words.isNullOrBlank()) { MainActivity.pendingVoiceText = null; input = words; micOn = false }
+   delay(250)
+  }
+ }
+ MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
+  Box(Modifier.fillMaxSize().background(Night)) {
+   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { showProfile = true }) }) {
+      Box(Modifier.size(42.dp).clip(CircleShape).background(Panel), contentAlignment = Alignment.Center) {
+       Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+      }
+      Spacer(Modifier.width(10.dp))
+      Column { Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("AI companion", color = Color.LightGray, fontSize = 11.sp) }
+     }
+     IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = Color.White) }
+    }
+    Spacer(Modifier.height(10.dp))
+    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF151B26))) {
+     FilamentAvatar()
+     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text("ARA", color = Color.White, fontSize = 12.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Bold)
+      Text("Live conversation", color = Color(0xFFBFC7D5), fontSize = 12.sp)
+     }
+    }
+    Spacer(Modifier.height(12.dp))
+    Text(reply, color = Color(0xFFE7EAF0), fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+     BasicTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+      textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+      decorationBox = { inner -> Box { if (input.isEmpty()) Text("Talk to Ara…", color = Color.Gray); inner() } })
+     IconButton(enabled = !busy, onClick = {
+      val message = input.trim()
+      if (message.isNotEmpty()) {
+       input = ""; busy = true
+       scope.launch {
+        val answer = askCohere(apiKey, personality, language, message)
+        reply = answer; chat = chat + ("You" to message) + ("Ara" to answer)
+        if (speakerOn) onSpeak(answer)
+        busy = false
+       }
+      }
+     }) { Icon(Icons.Default.Send, "Send", tint = Accent) }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+     ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn) {
+      micOn = !micOn
+      if (micOn) permission.launch(Manifest.permission.RECORD_AUDIO) else onStop()
+     }
+     ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
+      speakerOn = !speakerOn; if (!speakerOn) onStop()
+     }
+     ControlButton(Icons.Default.CallEnd, "End call", false, true) { onStop(); micOn = false; input = "" }
+    }
+   }
+   if (showSettings) SettingsDialog(apiKey, { apiKey = it; prefs.edit().putString("cohere_key", it).apply() },
+    personality, { personality = it; prefs.edit().putString("personality", it).apply() },
+    language, { language = it; prefs.edit().putString("language", it).apply() },
+    { chat = emptyList(); reply = "New chat started. Batao, kya baat karein?" }, { showSettings = false })
+   if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, title = { Text("Edit profile") },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Your name") })
+     TextButton(onClick = { imagePicker.launch("image/*") }) { Text(if (photoUri == null) "Choose profile photo" else "Change profile photo") }
+    } },
+    confirmButton = { TextButton(onClick = { prefs.edit().putString("display_name", name).apply(); showProfile = false }) { Text("Save") } },
+    dismissButton = { TextButton(onClick = { showProfile = false }) { Text("Cancel") } })
+  }
+ }
+}
+
+@Composable
+private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+ Column(horizontalAlignment = Alignment.CenterHorizontally) {
+  IconButton(onClick = onClick, modifier = Modifier.size(58.dp).clip(CircleShape).background(if (danger) Color(0xFF642D3A).copy(alpha = .75f) else Color.White.copy(alpha = .10f))) {
+   Icon(icon, label, tint = if (danger) Color(0xFFFF9AA8) else if (active) Accent else Color.White, modifier = Modifier.size(25.dp))
+  }
+  Text(label, color = Color.LightGray, fontSize = 11.sp)
+ }
+}
+
+@Composable
+private fun FilamentAvatar() {
+ var modelLoaded by remember { mutableStateOf(false) }
+ Box(Modifier.fillMaxSize()) {
+  AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+   val surface = android.view.SurfaceView(ctx)
+   try {
+    val viewer = ModelViewer(surface)
+    try {
+     ctx.assets.open("ara.glb").use { stream -> viewer.loadModelGlb(ByteBuffer.wrap(stream.readBytes())); modelLoaded = true }
+    } catch (_: Exception) { modelLoaded = false }
+    val frame = object : android.view.Choreographer.FrameCallback {
+     override fun doFrame(frameTimeNanos: Long) { viewer.render(); android.view.Choreographer.getInstance().postFrameCallback(this) }
+    }
+    surface.post { android.view.Choreographer.getInstance().postFrameCallback(frame) }
+    surface.setOnTouchListener { _, event -> viewer.onTouchEvent(event); true }
+    surface.tag = frame
+   } catch (_: Exception) { }
+   surface
+  })
+  if (!modelLoaded) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+   Box(Modifier.size(150.dp).clip(CircleShape).background(Color(0xFF293447)), contentAlignment = Alignment.Center) {
+    Icon(Icons.Default.Face3, null, tint = Accent, modifier = Modifier.size(92.dp))
+   }
+   Spacer(Modifier.height(18.dp))
+   Text("Ara 3D model asset pending", color = Color.White, fontWeight = FontWeight.SemiBold)
+   Text("Add the licensed humanoid GLB at app/src/main/assets/ara.glb", color = Color.LightGray, fontSize = 11.sp)
+  }
+ }
+}
+
+@Composable
+private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality: String, onPersonality: (String) -> Unit,
+ language: String, onLanguage: (String) -> Unit, onNewChat: () -> Unit, onDismiss: () -> Unit) {
+ var key by remember(apiKey) { mutableStateOf(apiKey) }
+ var persona by remember(personality) { mutableStateOf(personality) }
+ AlertDialog(onDismissRequest = onDismiss, title = { Text("Ara configuration") },
+  text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+   OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Cohere API key") }, singleLine = true)
+   OutlinedTextField(value = persona, onValueChange = { persona = it }, label = { Text("Custom AI personality") }, minLines = 3)
+   Text("AI language", fontWeight = FontWeight.SemiBold)
+   Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    listOf("Hindi", "Hinglish", "English").forEach { choice -> FilterChip(selected = language == choice, onClick = { onLanguage(choice) }, label = { Text(choice) }) }
+   }
+   TextButton(onClick = onNewChat) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("New chat") }
+  } },
+  confirmButton = { TextButton(onClick = { onKey(key); onPersonality(persona); onDismiss() }) { Text("Save") } },
+  dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+}
+
+private suspend fun askCohere(apiKey: String, personality: String, language: String, userText: String): String = withContext(Dispatchers.IO) {
+ if (apiKey.isBlank()) return@withContext "Settings mein Cohere API key add karo, phir live chat shuru karenge."
+ try {
+  val connection = URL("https://api.cohere.com/v2/chat").openConnection() as HttpURLConnection
+  connection.requestMethod = "POST"; connection.connectTimeout = 20000; connection.readTimeout = 30000; connection.doOutput = true
+  connection.setRequestProperty("Authorization", "Bearer " + apiKey)
+  connection.setRequestProperty("Content-Type", "application/json")
+  val messages = JSONArray()
+   .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "."))
+   .put(JSONObject().put("role", "user").put("content", userText))
+  val body = JSONObject().put("model", "command-a-03-2025").put("messages", messages)
+  connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+  val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+  val response = stream.bufferedReader().use { it.readText() }; connection.disconnect()
+  val json = JSONObject(response)
+  if (json.has("message")) json.getJSONObject("message").getJSONArray("content").getJSONObject(0).optString("text")
+  else "Cohere error: " + json.optString("message", "Request failed")
+ } catch (e: Exception) { "Connection error: " + (e.localizedMessage ?: "Please try again.") }
+}
