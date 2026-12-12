@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -39,6 +37,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.view.Choreographer
+import android.view.SurfaceView
+import android.widget.FrameLayout
+import com.google.android.filament.Filament
+import com.google.android.filament.utils.ModelViewer
+import java.nio.ByteBuffer
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -416,96 +420,88 @@ fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
     }
 }
 
+class FilamentAvatarView(context: Context) : FrameLayout(context), Choreographer.FrameCallback {
+    private val surfaceView = SurfaceView(context)
+    private var modelViewer: ModelViewer? = null
+    private var frameRunning = false
+
+    init {
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        surfaceView.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        surfaceView.setZOrderMediaOverlay(true)
+        addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post { initializeFilament() }
+    }
+
+    private fun initializeFilament() {
+        if (!isAttachedToWindow || modelViewer != null) return
+        try {
+            synchronized(FilamentAvatarView::class.java) {
+                if (!filamentInitialized) {
+                    Filament.init()
+                    filamentInitialized = true
+                }
+            }
+            val viewer = ModelViewer(surfaceView)
+            modelViewer = viewer
+            context.assets.open("priya.glb").use { stream ->
+                viewer.loadModelGlb(ByteBuffer.wrap(stream.readBytes()))
+            }
+            viewer.transformToUnitCube()
+            frameRunning = true
+            Choreographer.getInstance().postFrameCallback(this)
+        } catch (error: Exception) {
+            android.util.Log.e("RacterAI", "Filament avatar initialization failed", error)
+        }
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        val viewer = modelViewer ?: return
+        if (!frameRunning || !isAttachedToWindow) return
+        try {
+            viewer.render(frameTimeNanos)
+        } catch (error: Exception) {
+            android.util.Log.e("RacterAI", "Filament frame rendering failed", error)
+        }
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun onDetachedFromWindow() {
+        frameRunning = false
+        Choreographer.getInstance().removeFrameCallback(this)
+        modelViewer?.destroy()
+        modelViewer = null
+        super.onDetachedFromWindow()
+    }
+
+    companion object {
+        @Volatile private var filamentInitialized = false
+    }
+}
+
 @Composable
 fun Ara3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
-    val pulse = rememberInfiniteTransition(label = "priya_voice_pulse")
+    val pulse = rememberInfiniteTransition(label = "ara_voice_pulse")
     val glowAlpha by pulse.animateFloat(
         initialValue = 0.22f, targetValue = 0.9f,
         animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
-        label = "priya_voice_glow"
+        label = "ara_voice_glow"
     )
-    var modelLoaded by remember { mutableStateOf(false) }
-    var modelFailed by remember { mutableStateOf(false) }
-    var facialSupport by remember { mutableStateOf(false) }
-    val html = remember {
-        """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-        <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}canvas{width:100%;height:100%;display:block}</style>
-        <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-        </head><body><canvas id="avatar"></canvas><script type="module">
-        import * as THREE from 'three';
-        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-        const canvas=document.getElementById("avatar");const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(window.innerWidth,window.innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
-        const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(30,window.innerWidth/window.innerHeight,0.01,100);
-        scene.add(new THREE.HemisphereLight(0xffffff,0x777799,2));const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(2,3,4);scene.add(key);
-        const fill=new THREE.DirectionalLight(0xb9aaff,1.1);fill.position.set(-3,1,-2);scene.add(fill);
-        let model=null,mixer=null,jaw=null,elapsed=0,speaking=false;const morphs=[];const loader=new GLTFLoader();
-        loader.load("https://raw.githubusercontent.com/thefactnetwork72/RacterAI/main/app/src/main/assets/priya.glb",gltf=>{model=gltf.scene;scene.add(model);
-          model.traverse(o=>{if(o.isBone&&/jaw|mandible/i.test(o.name))jaw=o;if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences){for(const [name,index] of Object.entries(o.morphTargetDictionary)){if(/mouth|viseme|jawopen|aa|ah|open/i.test(name))morphs.push({mesh:o,index,name});}}});
-          const box=new THREE.Box3().setFromObject(model);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());model.position.sub(center);const maxDim=Math.max(size.x,size.y,size.z)||1;model.scale.setScalar(2.05/maxDim);model.position.y=-0.95;
-          camera.position.set(0,0.45,3.25);camera.lookAt(0,0.05,0);
-          if(gltf.animations&&gltf.animations.length){mixer=new THREE.AnimationMixer(model);const idle=gltf.animations.find(a=>/idle|stand/i.test(a.name))||gltf.animations[0];mixer.clipAction(idle).play();}
-          window.Ara3DBridge?.onModelLoaded(gltf.animations?.length||0);
-        },undefined,error=>{console.error("Ara 3D model load failed",error);window.Ara3DBridge?.onModelError(String(error));});
-        window.setAra3DSpeaking=value=>{speaking=!!value;};
-        function resize(){renderer.setSize(window.innerWidth,window.innerHeight,false);camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();}window.addEventListener("resize",resize);
-        const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),0.05);elapsed+=dt;if(mixer)mixer.update(dt);if(jaw)jaw.rotation.x=speaking?Math.sin(elapsed*10)*0.16:0;
-          for(const m of morphs)m.mesh.morphTargetInfluences[m.index]=speaking?(0.25+Math.abs(Math.sin(elapsed*9))*0.55):0;
-          if(model&&!mixer)model.rotation.y=Math.sin(elapsed*0.35)*0.035;renderer.render(scene,camera);}animate();
-        </script></body></html>
-        """.trimIndent()
-    }
     Box(modifier, contentAlignment = Alignment.Center) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    addJavascriptInterface(object {
-                        @android.webkit.JavascriptInterface
-                        fun onModelLoaded(animationCount: Int) { post { modelLoaded = true; modelFailed = false } }
-                        @android.webkit.JavascriptInterface
-                        fun onFacialSupport(supported: Boolean) { post { facialSupport = supported } }
-                        @android.webkit.JavascriptInterface
-                        fun onModelError(message: String) { post { modelFailed = true; modelLoaded = false } }
-                    }, "Ara3DBridge")
-                    webViewClient = object : WebViewClient() {
-                        override fun onReceivedError(
-                            view: WebView?, request: android.webkit.WebResourceRequest?,
-                            error: android.webkit.WebResourceError?
-                        ) {
-                            if (request?.isForMainFrame == true) modelFailed = true
-                        }
-                    }
-                    loadDataWithBaseURL("https://racterai.app/", html, "text/html", "UTF-8", null)
-                }
-            },
-            update = { view ->
-                view.evaluateJavascript("if (window.setAra3DSpeaking) window.setAra3DSpeaking($isSpeaking);", null)
-            }
+            factory = { context -> FilamentAvatarView(context) }
         )
-        if (!modelLoaded && !modelFailed) {
-            CircularProgressIndicator(Modifier.size(24.dp), color = Violet, strokeWidth = 2.dp)
-        }
-        if (modelFailed) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.CloudOff, contentDescription = null, tint = Muted)
-                Spacer(Modifier.height(5.dp))
-                Text("3D मॉडल लोड नहीं हुआ", color = Muted, fontSize = 11.sp)
-            }
-        } else if (modelLoaded && !facialSupport) {
-            Text("इस मॉडल के facial expressions उपलब्ध नहीं हैं", color = Muted, fontSize = 9.sp)
-        }
         if (isSpeaking) {
             Box(Modifier.fillMaxSize(0.96f).border(3.dp, Violet.copy(alpha = glowAlpha), CircleShape))
         }
     }
 }
+
 @Composable
 fun AvatarOrb(modifier: Modifier = Modifier) {
     Box(
