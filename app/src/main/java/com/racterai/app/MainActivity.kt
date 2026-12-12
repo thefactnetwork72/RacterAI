@@ -3,6 +3,8 @@ package com.racterai.app
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -152,7 +154,7 @@ fun RacterApp() {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AvatarOrb(Modifier.size(38.dp))
+                            Priya3DAvatar(Modifier.size(48.dp))
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("RacterAI", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -264,7 +266,7 @@ fun RacterApp() {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    AvatarOrb(Modifier.size(104.dp))
+                    Priya3DAvatar(Modifier.fillMaxWidth().height(190.dp))
                     Spacer(Modifier.height(8.dp))
                     Text("Priya", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text("आपकी AI साथी", color = Muted, fontSize = 12.sp)
@@ -372,7 +374,7 @@ fun CameraCallScreen(onEndCall: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Ink)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.TopCenter).padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AvatarOrb(Modifier.size(92.dp))
+            Priya3DAvatar(Modifier.size(190.dp))
             Spacer(Modifier.height(8.dp))
             Text("Priya", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text("AI Video Call", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
@@ -382,6 +384,54 @@ fun CameraCallScreen(onEndCall: () -> Unit) {
             Icon(Icons.Default.CallEnd, contentDescription = "End call", tint = Color.White)
         }
     }
+}
+
+@Composable
+fun Priya3DAvatar(modifier: Modifier = Modifier) {
+    val html = remember {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+          <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
+          <style>
+            html, body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; }
+            model-viewer { width:100%; height:100%; background:transparent; --poster-color: transparent; }
+          </style>
+        </head>
+        <body>
+          <model-viewer
+            src="https://cdn.mint.gg/owned-artifacts/66e2c9b3078ec18a6d13e050da17e2ae2d26496ead6a54cd25b0e6bf119a56bc"
+            alt="Priya 3D avatar"
+            camera-controls
+            auto-rotate
+            rotation-per-second="12deg"
+            camera-target="0m 1.0m 0m"
+            camera-orbit="0deg 78deg 2.8m"
+            field-of-view="30deg"
+            interaction-prompt="none"
+            shadow-intensity="0.8">
+          </model-viewer>
+        </body>
+        </html>
+        """.trimIndent()
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webViewClient = WebViewClient()
+                loadDataWithBaseURL("https://racterai.app/", html, "text/html", "UTF-8", null)
+            }
+        },
+        update = { }
+    )
 }
 
 @Composable
