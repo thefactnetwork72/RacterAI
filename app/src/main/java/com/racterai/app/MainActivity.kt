@@ -430,57 +430,128 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
     )
     var modelLoaded by remember { mutableStateOf(false) }
     var modelFailed by remember { mutableStateOf(false) }
-    var lipSyncSupported by remember { mutableStateOf(false) }
+    var facialSupport by remember { mutableStateOf(false) }
     val html = remember {
         """
         <!doctype html>
-        <html>
-        <head>
+        <html><head>
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
           <style>
-            html, body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; }
-            model-viewer { width:100%; height:100%; background:transparent; --poster-color: transparent; }
+            html,body { margin:0;width:100%;height:100%;overflow:hidden;background:transparent; }
+            canvas { width:100%;height:100%;display:block;outline:none; }
           </style>
-        </head>
-        <body>
-          <model-viewer
-            src="https://cdn.mint.gg/owned-artifacts/66e2c9b3078ec18a6d13e050da17e2ae2d26496ead6a54cd25b0e6bf119a56bc"
-            alt="Priya 3D avatar"
-            camera-controls
-            auto-rotate
-            rotation-per-second="12deg"
-            camera-target="0m 1.0m 0m"
-            camera-orbit="0deg 78deg 2.8m"
-            field-of-view="30deg"
-            interaction-prompt="none"
-            shadow-intensity="0.8">
-          </model-viewer>
-          <script>
-            const viewer = document.querySelector('model-viewer');
-            let speechAnimation = null;
-            viewer.addEventListener('load', () => {
-              if (window.PriyaBridge) window.PriyaBridge.onModelLoaded();
-              const clips = viewer.availableAnimations || [];
-              speechAnimation = clips.find(name => /(mouth|lip|talk|speak|viseme|phoneme)/i.test(name)) || null;
-              if (window.PriyaBridge) window.PriyaBridge.onLipSyncSupport(!!speechAnimation);
-            });
-            window.setPriyaSpeaking = (speaking) => {
-              if (!speechAnimation) return;
-              if (speaking) {
-                viewer.animationName = speechAnimation;
-                viewer.play();
-              } else {
-                viewer.pause();
-                viewer.currentTime = 0;
-              }
-            };
-            viewer.addEventListener('error', () => {
-              if (window.PriyaBridge) window.PriyaBridge.onModelError();
-            });
+          <script type="importmap">
+          {"imports":{
+            "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+            "@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3/lib/three-vrm.module.min.js"
+          }}
           </script>
-        </body>
-        </html>
+        </head><body>
+          <canvas id="avatar"></canvas>
+          <script type="module">
+            import * as THREE from 'three';
+            import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+            import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+            const canvas = document.getElementById('avatar');
+            const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+            renderer.setSize(window.innerWidth, window.innerHeight, false);
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+            renderer.setClearColor(0x000000, 0);
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(27, window.innerWidth/window.innerHeight, 0.1, 100);
+            camera.position.set(0, 1.35, 3.15);
+            camera.lookAt(0, 1.15, 0);
+            scene.add(new THREE.HemisphereLight(0xffffff, 0x777799, 2.0));
+            const key = new THREE.DirectionalLight(0xffffff, 2.3);
+            key.position.set(1, 2, 3); scene.add(key);
+            const fill = new THREE.DirectionalLight(0xb9aaff, 1.0);
+            fill.position.set(-2, 1, -1); scene.add(fill);
+
+            let vrm = null;
+            let speaking = false;
+            let elapsed = 0;
+            let blinkAt = 2.5 + Math.random() * 2;
+            let blink = 0;
+            let gestureUntil = 0;
+            let gestureType = 'idle';
+            let baseHead = null, leftArm = null, rightArm = null;
+            const loader = new GLTFLoader();
+            loader.register(parser => new VRMLoaderPlugin(parser));
+            loader.load(
+              'https://raw.githubusercontent.com/madjin/vrm-samples/master/vroid/stable/AvatarSample_A.vrm',
+              gltf => {
+                vrm = gltf.userData.vrm;
+                VRMUtils.removeUnnecessaryVertices(gltf.scene);
+                VRMUtils.combineSkeletons(gltf.scene);
+                scene.add(vrm.scene);
+                vrm.scene.rotation.y = Math.PI;
+                vrm.scene.position.y = -0.02;
+                baseHead = vrm.humanoid.getNormalizedBoneNode('head');
+                leftArm = vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
+                rightArm = vrm.humanoid.getNormalizedBoneNode('rightUpperArm');
+                const manager = vrm.expressionManager;
+                if (manager) {
+                  manager.setValue('happy', 0.12);
+                  window.PriyaBridge?.onFacialSupport(true);
+                } else {
+                  window.PriyaBridge?.onFacialSupport(false);
+                }
+                window.PriyaBridge?.onModelLoaded();
+              },
+              undefined,
+              error => { console.error(error); window.PriyaBridge?.onModelError(); }
+            );
+
+            window.setPriyaSpeaking = value => { speaking = !!value; };
+            function resize() {
+              const w = window.innerWidth, h = window.innerHeight;
+              renderer.setSize(w, h, false);
+              camera.aspect = w/h; camera.updateProjectionMatrix();
+            }
+            window.addEventListener('resize', resize);
+
+            const clock = new THREE.Clock();
+            function animate() {
+              requestAnimationFrame(animate);
+              const dt = Math.min(clock.getDelta(), 0.05);
+              elapsed += dt;
+              if (vrm) {
+                const manager = vrm.expressionManager;
+                if (manager) {
+                  const mouth = speaking ? (0.22 + Math.abs(Math.sin(elapsed * 10.5)) * 0.58) : 0;
+                  manager.setValue('aa', mouth);
+                  manager.setValue('ih', speaking ? Math.abs(Math.sin(elapsed * 7.3)) * 0.18 : 0);
+                  manager.setValue('happy', speaking ? 0.28 : 0.12);
+                  if (elapsed > blinkAt) {
+                    blink = 1;
+                    blinkAt = elapsed + 2.8 + Math.random() * 3.5;
+                  }
+                  if (blink > 0) {
+                    manager.setValue('blink', blink);
+                    blink = Math.max(0, blink - dt * 7);
+                  } else manager.setValue('blink', 0);
+                }
+                if (baseHead) {
+                  baseHead.rotation.z = Math.sin(elapsed * 0.75) * 0.025;
+                  baseHead.rotation.y = Math.sin(elapsed * 0.42) * 0.045;
+                  baseHead.rotation.x = speaking ? Math.sin(elapsed * 2.1) * 0.025 : 0;
+                }
+                // Gentle idle movement; occasional friendly wave while speaking.
+                if (leftArm && rightArm) {
+                  const wave = speaking ? Math.max(0, Math.sin(elapsed * 1.25)) * 0.12 : 0;
+                  leftArm.rotation.z = 0.08 + wave;
+                  rightArm.rotation.z = -0.08 - wave * 0.35;
+                }
+                vrm.update(dt);
+              }
+              renderer.render(scene, camera);
+            }
+            animate();
+          </script>
+        </body></html>
         """.trimIndent()
     }
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -495,17 +566,11 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                     settings.useWideViewPort = true
                     addJavascriptInterface(object {
                         @android.webkit.JavascriptInterface
-                        fun onModelLoaded() {
-                            post { modelLoaded = true; modelFailed = false }
-                        }
+                        fun onModelLoaded() { post { modelLoaded = true; modelFailed = false } }
                         @android.webkit.JavascriptInterface
-                        fun onLipSyncSupport(supported: Boolean) {
-                            post { lipSyncSupported = supported }
-                        }
+                        fun onFacialSupport(supported: Boolean) { post { facialSupport = supported } }
                         @android.webkit.JavascriptInterface
-                        fun onModelError() {
-                            post { modelFailed = true; modelLoaded = false }
-                        }
+                        fun onModelError() { post { modelFailed = true; modelLoaded = false } }
                     }, "PriyaBridge")
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(
@@ -523,11 +588,7 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
             }
         )
         if (!modelLoaded && !modelFailed) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                color = Violet,
-                strokeWidth = 2.dp
-            )
+            CircularProgressIndicator(Modifier.size(24.dp), color = Violet, strokeWidth = 2.dp)
         }
         if (modelFailed) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -535,19 +596,11 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 Spacer(Modifier.height(5.dp))
                 Text("3D मॉडल लोड नहीं हुआ", color = Muted, fontSize = 11.sp)
             }
-        } else if (modelLoaded && !lipSyncSupported) {
-            Text(
-                "इस 3D मॉडल में होंठों की animation उपलब्ध नहीं है",
-                color = Muted,
-                fontSize = 9.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
-            )
+        } else if (modelLoaded && !facialSupport) {
+            Text("इस मॉडल के facial expressions उपलब्ध नहीं हैं", color = Muted, fontSize = 9.sp)
         }
         if (isSpeaking) {
-            Box(
-                Modifier.fillMaxSize(0.96f)
-                    .border(3.dp, Violet.copy(alpha = glowAlpha), CircleShape)
-            )
+            Box(Modifier.fillMaxSize(0.96f).border(3.dp, Violet.copy(alpha = glowAlpha), CircleShape))
         }
     }
 }
@@ -582,7 +635,7 @@ private fun cohereReply(apiKey: String, history: List<ChatMessage>, prompt: Stri
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/json")
         val messageArray = JSONArray()
-        messageArray.put(JSONObject().put("role", "system").put("content", "You are Priya, a warm, helpful AI companion. Reply naturally in the language used by the user, especially Hindi when they use Hindi."))
+        messageArray.put(JSONObject().put("role", "system").put("content", "You are Priya, a warm, affectionate, playful and respectful AI companion. Reply naturally in the user\u0027s language, especially Hindi. Be lightly teasing and witty when appropriate, use gentle humor and caring homely conversation (tea, cooking, daily routines, relaxing, checking in), but never claim to physically perform real-world activities. Keep replies natural and not overly flirty. Match the user\u0027s mood."))
         history.forEach {
             messageArray.put(JSONObject().put("role", if (it.fromUser) "user" else "assistant").put("content", it.text))
         }
