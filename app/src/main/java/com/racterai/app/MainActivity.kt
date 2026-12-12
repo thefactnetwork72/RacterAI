@@ -1,6 +1,8 @@
 package com.racterai.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -375,11 +377,7 @@ fun RacterApp() {
 
 @Composable
 fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF17142B), Ink, Color(0xFF241B3D))
-        )
-    ) {
+    Box(Modifier.fillMaxSize().background(Ink)) {
         // AI-only portrait call: no camera preview and no camera permission request.
         Column(
             Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 22.dp),
