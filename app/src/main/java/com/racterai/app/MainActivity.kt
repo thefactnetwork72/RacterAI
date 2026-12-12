@@ -430,6 +430,7 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
     )
     var modelLoaded by remember { mutableStateOf(false) }
     var modelFailed by remember { mutableStateOf(false) }
+    var lipSyncSupported by remember { mutableStateOf(false) }
     val html = remember {
         """
         <!doctype html>
@@ -457,9 +458,23 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
           </model-viewer>
           <script>
             const viewer = document.querySelector('model-viewer');
+            let speechAnimation = null;
             viewer.addEventListener('load', () => {
               if (window.PriyaBridge) window.PriyaBridge.onModelLoaded();
+              const clips = viewer.availableAnimations || [];
+              speechAnimation = clips.find(name => /(mouth|lip|talk|speak|viseme|phoneme)/i.test(name)) || null;
+              if (window.PriyaBridge) window.PriyaBridge.onLipSyncSupport(!!speechAnimation);
             });
+            window.setPriyaSpeaking = (speaking) => {
+              if (!speechAnimation) return;
+              if (speaking) {
+                viewer.animationName = speechAnimation;
+                viewer.play();
+              } else {
+                viewer.pause();
+                viewer.currentTime = 0;
+              }
+            };
             viewer.addEventListener('error', () => {
               if (window.PriyaBridge) window.PriyaBridge.onModelError();
             });
@@ -484,6 +499,10 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                             post { modelLoaded = true; modelFailed = false }
                         }
                         @android.webkit.JavascriptInterface
+                        fun onLipSyncSupport(supported: Boolean) {
+                            post { lipSyncSupported = supported }
+                        }
+                        @android.webkit.JavascriptInterface
                         fun onModelError() {
                             post { modelFailed = true; modelLoaded = false }
                         }
@@ -499,7 +518,9 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                     loadDataWithBaseURL("https://racterai.app/", html, "text/html", "UTF-8", null)
                 }
             },
-            update = { }
+            update = { view ->
+                view.evaluateJavascript("if (window.setPriyaSpeaking) window.setPriyaSpeaking($isSpeaking);", null)
+            }
         )
         if (!modelLoaded && !modelFailed) {
             CircularProgressIndicator(
@@ -514,6 +535,13 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 Spacer(Modifier.height(5.dp))
                 Text("3D मॉडल लोड नहीं हुआ", color = Muted, fontSize = 11.sp)
             }
+        } else if (modelLoaded && !lipSyncSupported) {
+            Text(
+                "इस 3D मॉडल में होंठों की animation उपलब्ध नहीं है",
+                color = Muted,
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
+            )
         }
         if (isSpeaking) {
             Box(
