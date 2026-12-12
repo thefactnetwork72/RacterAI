@@ -487,6 +487,40 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 VRMUtils.removeUnnecessaryVertices(gltf.scene);
                 VRMUtils.combineSkeletons(gltf.scene);
                 scene.add(vrm.scene);
+
+                // Give Priya a consistent black hairstyle by darkening VRM hair materials.
+                vrm.scene.traverse(object => {
+                  if (!object.isMesh || !object.material) return;
+                  const materials = Array.isArray(object.material) ? object.material : [object.material];
+                  materials.forEach(material => {
+                    const label = ((material.name || '') + ' ' + (object.name || '')).toLowerCase();
+                    if (/hair|kami|髪/.test(label) && material.color) {
+                      material.color.set('#100d16');
+                      material.needsUpdate = true;
+                    }
+                  });
+                });
+
+                // Add a modest, floor-length violet gown silhouette over the sample outfit.
+                // It is a lightweight visual overlay; the original VRM remains the rigged avatar.
+                const gownMaterial = new THREE.MeshStandardMaterial({
+                  color: 0x39245f, roughness: 0.72, metalness: 0.04,
+                  side: THREE.DoubleSide
+                });
+                const gownProfile = [
+                  new THREE.Vector2(0.19, 0.02),
+                  new THREE.Vector2(0.20, 0.18),
+                  new THREE.Vector2(0.22, 0.42),
+                  new THREE.Vector2(0.30, 0.68),
+                  new THREE.Vector2(0.43, 0.92),
+                  new THREE.Vector2(0.52, 1.08)
+                ];
+                const gown = new THREE.Mesh(new THREE.LatheGeometry(gownProfile, 48), gownMaterial);
+                gown.position.set(0, 0.02, -0.015);
+                gown.scale.set(1, 1, 0.72);
+                gown.name = 'PriyaFloorLengthGown';
+                vrm.scene.add(gown);
+
                 vrm.scene.rotation.y = Math.PI;
                 vrm.scene.position.y = -0.02;
                 baseHead = vrm.humanoid.getNormalizedBoneNode('head');
