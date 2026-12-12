@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.racterai.app"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.racterai.app"
