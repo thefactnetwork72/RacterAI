@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +77,7 @@ fun RacterApp() {
     val prefs = remember { context.getSharedPreferences("racter_settings", 0) }
     var apiKey by remember { mutableStateOf(prefs.getString("cohere_key", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
+    var showApiKey by remember { mutableStateOf(false) }
     var showVideoCall by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -348,10 +351,22 @@ fun RacterApp() {
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = apiKey, onValueChange = { apiKey = it },
-                            placeholder = { Text("अपनी Cohere API key डालें") }, singleLine = true,
+                            placeholder = { Text("अपनी Cohere API key डालें") },
+                            singleLine = true,
+                            visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showApiKey = !showApiKey }) {
+                                    Icon(
+                                        if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (showApiKey) "Hide API key" else "Show API key",
+                                        tint = Muted
+                                    )
+                                }
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                focusedBorderColor = Violet, unfocusedBorderColor = Muted
+                                focusedBorderColor = Violet, unfocusedBorderColor = Muted,
+                                cursorColor = Violet
                             )
                         )
                         Spacer(Modifier.height(8.dp))
