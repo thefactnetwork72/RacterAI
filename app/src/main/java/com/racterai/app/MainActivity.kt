@@ -140,7 +140,27 @@ fun RacterApp() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) draft = spoken
+        if (!spoken.isNullOrBlank()) {
+            if (showVideoCall && !busy) {
+                messages.add(ChatMessage(spoken, true))
+                busy = true
+                error = ""
+                scope.launch {
+                    try {
+                        val answer = withContext(Dispatchers.IO) {
+                            cohereReply(apiKey, messages.dropLast(1).takeLast(12), spoken)
+                        }
+                        messages.add(ChatMessage(answer, false))
+                        if (voiceReplies) {
+                            if (ttsReady) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "ara_call_reply")
+                            else pendingSpeech = answer
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "कनेक्शन में समस्या आई।"
+                    } finally { busy = false }
+                }
+            } else draft = spoken
+        }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -275,7 +295,30 @@ fun RacterApp() {
             }
         ) { padding ->
             if (showVideoCall) {
-                CameraCallScreen(isSpeaking = priyaSpeaking, onEndCall = { showVideoCall = false })
+                CameraCallScreen(
+                    isSpeaking = priyaSpeaking,
+                    voiceReplies = voiceReplies,
+                    onMic = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Ara 3D से बात करें")
+                        }
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            try { speechLauncher.launch(intent) } catch (_: Exception) { error = "इस फोन में Speech Recognition उपलब्ध नहीं है।" }
+                        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onSpeaker = {
+                        voiceReplies = !voiceReplies
+                        prefs.edit().putBoolean("voice_replies", voiceReplies).apply()
+                        if (!voiceReplies) { tts.stop(); priyaSpeaking = false }
+                    },
+                    onEndCall = {
+                        tts.stop()
+                        priyaSpeaking = false
+                        showVideoCall = false
+                    }
+                )
             } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 Column(
@@ -384,7 +427,13 @@ fun RacterApp() {
 
 
 @Composable
-fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
+fun CameraCallScreen(
+    isSpeaking: Boolean = false,
+    voiceReplies: Boolean,
+    onMic: () -> Unit,
+    onSpeaker: () -> Unit,
+    onEndCall: () -> Unit
+) {
     Box(Modifier.fillMaxSize().background(Ink)) {
         // AI-only portrait call: no camera preview and no camera permission request.
         Column(
@@ -408,12 +457,36 @@ fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
                 color = Color(0xFFD2C8FF), fontSize = 13.sp
             )
             Spacer(Modifier.height(30.dp))
-            FilledIconButton(
-                onClick = onEndCall,
-                modifier = Modifier.size(68.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.CallEnd, contentDescription = "End AI call", tint = Color.White)
+                FilledIconButton(
+                    onClick = onMic,
+                    modifier = Modifier.size(58.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = 0.13f))
+                ) {
+                    Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Color.White)
+                }
+                FilledIconButton(
+                    onClick = onSpeaker,
+                    modifier = Modifier.size(58.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = 0.13f))
+                ) {
+                    Icon(
+                        if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                        contentDescription = "Voice output",
+                        tint = if (voiceReplies) Color.White else Muted
+                    )
+                }
+                FilledIconButton(
+                    onClick = onEndCall,
+                    modifier = Modifier.size(62.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D).copy(alpha = 0.82f))
+                ) {
+                    Icon(Icons.Default.CallEnd, contentDescription = "End AI call", tint = Color.White)
+                }
             }
             Spacer(Modifier.height(14.dp))
         }
