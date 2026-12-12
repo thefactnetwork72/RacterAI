@@ -216,7 +216,7 @@ private fun FilamentAvatar() {
      ctx.assets.open("ara.glb").use { stream -> viewer.loadModelGlb(ByteBuffer.wrap(stream.readBytes())); modelLoaded = true }
     } catch (_: Exception) { modelLoaded = false }
     val frame = object : android.view.Choreographer.FrameCallback {
-     override fun doFrame(frameTimeNanos: Long) { viewer.render(); android.view.Choreographer.getInstance().postFrameCallback(this) }
+     override fun doFrame(frameTimeNanos: Long) { viewer.render(frameTimeNanos); android.view.Choreographer.getInstance().postFrameCallback(this) }
     }
     surface.post { android.view.Choreographer.getInstance().postFrameCallback(frame) }
     surface.setOnTouchListener { _, event -> viewer.onTouchEvent(event); true }
