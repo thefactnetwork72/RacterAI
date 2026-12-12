@@ -79,6 +79,7 @@ fun RacterApp() {
     var error by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(prefs.getBoolean("voice_replies", true)) }
     var ttsReady by remember { mutableStateOf(false) }
+    var pendingSpeech by remember { mutableStateOf("") }
     var priyaSpeaking by remember { mutableStateOf(false) }
     val messages = remember {
         val saved = prefs.getString("chat_history", null)
@@ -120,8 +121,11 @@ fun RacterApp() {
         if (ttsReady) {
             val languageResult = tts.setLanguage(Locale("hi", "IN"))
             if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale.getDefault())
+                val fallback = tts.setLanguage(Locale("hi"))
+                if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.getDefault())
             }
+            tts.setSpeechRate(0.95f)
+            if (pendingSpeech.isNotBlank() && voiceReplies) { tts.speak(pendingSpeech, TextToSpeech.QUEUE_FLUSH, null, "ara_reply"); pendingSpeech = "" }
         }
     }
     DisposableEffect(tts) {
@@ -165,7 +169,7 @@ fun RacterApp() {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Ara 3D3DAvatar(Modifier.size(48.dp), isSpeaking = priyaSpeaking)
+                            Ara3DAvatar(Modifier.size(48.dp), isSpeaking = priyaSpeaking)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("RacterAI", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -241,7 +245,7 @@ fun RacterApp() {
                                                 cohereReply(apiKey, messages.dropLast(1).takeLast(12), prompt)
                                             }
                                             messages.add(ChatMessage(answer, false))
-                                            if (voiceReplies && ttsReady) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "racter_reply")
+                                            if (voiceReplies) { if (ttsReady) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "ara_reply") else pendingSpeech = answer }
                                         } catch (e: Exception) {
                                             error = e.message ?: "कनेक्शन में समस्या आई।"
                                             messages.add(ChatMessage("माफ़ कीजिए, अभी जवाब नहीं मिल पाया। Settings में Cohere API key जाँचें।", false))
@@ -274,7 +278,7 @@ fun RacterApp() {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Ara 3D3DAvatar(Modifier.fillMaxWidth().height(190.dp), isSpeaking = priyaSpeaking)
+                    Ara3DAvatar(Modifier.fillMaxWidth().height(190.dp), isSpeaking = priyaSpeaking)
                     Spacer(Modifier.height(8.dp))
                     Text("Ara 3D", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text("आपकी AI साथी", color = Muted, fontSize = 12.sp)
@@ -390,7 +394,7 @@ fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
                 Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Ara 3D3DAvatar(Modifier.fillMaxSize(), isSpeaking = isSpeaking)
+                Ara3DAvatar(Modifier.fillMaxSize(), isSpeaking = isSpeaking)
             }
             Spacer(Modifier.height(12.dp))
             Text("Ara 3D", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -413,7 +417,7 @@ fun CameraCallScreen(isSpeaking: Boolean = false, onEndCall: () -> Unit) {
 }
 
 @Composable
-fun Ara 3D3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
+fun Ara3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
     val pulse = rememberInfiniteTransition(label = "priya_voice_pulse")
     val glowAlpha by pulse.animateFloat(
         initialValue = 0.22f, targetValue = 0.9f,
@@ -425,159 +429,31 @@ fun Ara 3D3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
     var facialSupport by remember { mutableStateOf(false) }
     val html = remember {
         """
-        <!doctype html>
-        <html><head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <style>
-            html,body { margin:0;width:100%;height:100%;overflow:hidden;background:transparent; }
-            canvas { width:100%;height:100%;display:block;outline:none; }
-          </style>
-          <script type="importmap">
-          {"imports":{
-            "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
-            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
-            "@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3/lib/three-vrm.module.min.js"
-          }}
-          </script>
-        </head><body>
-          <canvas id="avatar"></canvas>
-          <script type="module">
-            import * as THREE from 'three';
-            import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-            import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-
-            const canvas = document.getElementById('avatar');
-            const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
-            renderer.setSize(window.innerWidth, window.innerHeight, false);
-            renderer.outputColorSpace = THREE.SRGBColorSpace;
-            renderer.setClearColor(0x000000, 0);
-            const scene = new THREE.Scene();
-            const camera = new THREE.PerspectiveCamera(27, window.innerWidth/window.innerHeight, 0.1, 100);
-            camera.position.set(0, 1.35, 3.15);
-            camera.lookAt(0, 1.15, 0);
-            scene.add(new THREE.HemisphereLight(0xffffff, 0x777799, 2.0));
-            const key = new THREE.DirectionalLight(0xffffff, 2.3);
-            key.position.set(1, 2, 3); scene.add(key);
-            const fill = new THREE.DirectionalLight(0xb9aaff, 1.0);
-            fill.position.set(-2, 1, -1); scene.add(fill);
-
-            let vrm = null;
-            let speaking = false;
-            let elapsed = 0;
-            let blinkAt = 2.5 + Math.random() * 2;
-            let blink = 0;
-            let gestureUntil = 0;
-            let gestureType = 'idle';
-            let baseHead = null, leftArm = null, rightArm = null;
-            const loader = new GLTFLoader();
-            loader.register(parser => new VRMLoaderPlugin(parser));
-            loader.load(
-              'https://raw.githubusercontent.com/madjin/vrm-samples/master/vroid/stable/AvatarSample_A.vrm',
-              gltf => {
-                vrm = gltf.userData.vrm;
-                VRMUtils.removeUnnecessaryVertices(gltf.scene);
-                VRMUtils.combineSkeletons(gltf.scene);
-                scene.add(vrm.scene);
-
-                // Give Ara 3D a consistent black hairstyle by darkening VRM hair materials.
-                vrm.scene.traverse(object => {
-                  if (!object.isMesh || !object.material) return;
-                  const materials = Array.isArray(object.material) ? object.material : [object.material];
-                  materials.forEach(material => {
-                    const label = ((material.name || '') + ' ' + (object.name || '')).toLowerCase();
-                    if (/hair|kami|髪/.test(label) && material.color) {
-                      material.color.set('#100d16');
-                      material.needsUpdate = true;
-                    }
-                  });
-                });
-
-                // Add a modest, floor-length violet gown silhouette over the sample outfit.
-                // It is a lightweight visual overlay; the original VRM remains the rigged avatar.
-                const gownMaterial = new THREE.MeshStandardMaterial({
-                  color: 0x39245f, roughness: 0.72, metalness: 0.04,
-                  side: THREE.DoubleSide
-                });
-                const gownProfile = [
-                  new THREE.Vector2(0.19, 0.02),
-                  new THREE.Vector2(0.20, 0.18),
-                  new THREE.Vector2(0.22, 0.42),
-                  new THREE.Vector2(0.30, 0.68),
-                  new THREE.Vector2(0.43, 0.92),
-                  new THREE.Vector2(0.52, 1.08)
-                ];
-                const gown = new THREE.Mesh(new THREE.LatheGeometry(gownProfile, 48), gownMaterial);
-                gown.position.set(0, 0.02, -0.015);
-                gown.scale.set(1, 1, 0.72);
-                gown.name = 'Ara 3DFloorLengthGown';
-                vrm.scene.add(gown);
-
-                vrm.scene.rotation.y = Math.PI;
-                vrm.scene.position.y = -0.02;
-                baseHead = vrm.humanoid.getNormalizedBoneNode('head');
-                leftArm = vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
-                rightArm = vrm.humanoid.getNormalizedBoneNode('rightUpperArm');
-                const manager = vrm.expressionManager;
-                if (manager) {
-                  manager.setValue('happy', 0.12);
-                  window.Ara 3DBridge?.onFacialSupport(true);
-                } else {
-                  window.Ara 3DBridge?.onFacialSupport(false);
-                }
-                window.Ara 3DBridge?.onModelLoaded();
-              },
-              undefined,
-              error => { console.error(error); window.Ara 3DBridge?.onModelError(); }
-            );
-
-            window.setAra 3DSpeaking = value => { speaking = !!value; };
-            function resize() {
-              const w = window.innerWidth, h = window.innerHeight;
-              renderer.setSize(w, h, false);
-              camera.aspect = w/h; camera.updateProjectionMatrix();
-            }
-            window.addEventListener('resize', resize);
-
-            const clock = new THREE.Clock();
-            function animate() {
-              requestAnimationFrame(animate);
-              const dt = Math.min(clock.getDelta(), 0.05);
-              elapsed += dt;
-              if (vrm) {
-                const manager = vrm.expressionManager;
-                if (manager) {
-                  const mouth = speaking ? (0.22 + Math.abs(Math.sin(elapsed * 10.5)) * 0.58) : 0;
-                  manager.setValue('aa', mouth);
-                  manager.setValue('ih', speaking ? Math.abs(Math.sin(elapsed * 7.3)) * 0.18 : 0);
-                  manager.setValue('happy', speaking ? 0.28 : 0.12);
-                  if (elapsed > blinkAt) {
-                    blink = 1;
-                    blinkAt = elapsed + 2.8 + Math.random() * 3.5;
-                  }
-                  if (blink > 0) {
-                    manager.setValue('blink', blink);
-                    blink = Math.max(0, blink - dt * 7);
-                  } else manager.setValue('blink', 0);
-                }
-                if (baseHead) {
-                  baseHead.rotation.z = Math.sin(elapsed * 0.75) * 0.025;
-                  baseHead.rotation.y = Math.sin(elapsed * 0.42) * 0.045;
-                  baseHead.rotation.x = speaking ? Math.sin(elapsed * 2.1) * 0.025 : 0;
-                }
-                // Gentle idle movement; occasional friendly wave while speaking.
-                if (leftArm && rightArm) {
-                  const wave = speaking ? Math.max(0, Math.sin(elapsed * 1.25)) * 0.12 : 0;
-                  leftArm.rotation.z = 0.08 + wave;
-                  rightArm.rotation.z = -0.08 - wave * 0.35;
-                }
-                vrm.update(dt);
-              }
-              renderer.render(scene, camera);
-            }
-            animate();
-          </script>
-        </body></html>
+        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+        <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}canvas{width:100%;height:100%;display:block}</style>
+        <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+        </head><body><canvas id="avatar"></canvas><script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        const canvas=document.getElementById("avatar");const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(window.innerWidth,window.innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
+        const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(30,window.innerWidth/window.innerHeight,0.01,100);
+        scene.add(new THREE.HemisphereLight(0xffffff,0x777799,2));const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(2,3,4);scene.add(key);
+        const fill=new THREE.DirectionalLight(0xb9aaff,1.1);fill.position.set(-3,1,-2);scene.add(fill);
+        let model=null,mixer=null,jaw=null,elapsed=0,speaking=false;const morphs=[];const loader=new GLTFLoader();
+        loader.load("https://raw.githubusercontent.com/thefactnetwork72/RacterAI/main/app/src/main/assets/priya.glb",gltf=>{model=gltf.scene;scene.add(model);
+          model.traverse(o=>{if(o.isBone&&/jaw|mandible/i.test(o.name))jaw=o;if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences){for(const [name,index] of Object.entries(o.morphTargetDictionary)){if(/mouth|viseme|jawopen|aa|ah|open/i.test(name))morphs.push({mesh:o,index,name});}}});
+          const box=new THREE.Box3().setFromObject(model);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());model.position.sub(center);const maxDim=Math.max(size.x,size.y,size.z)||1;model.scale.setScalar(2.05/maxDim);model.position.y=-0.95;
+          camera.position.set(0,0.45,3.25);camera.lookAt(0,0.05,0);
+          if(gltf.animations&&gltf.animations.length){mixer=new THREE.AnimationMixer(model);const idle=gltf.animations.find(a=>/idle|stand/i.test(a.name))||gltf.animations[0];mixer.clipAction(idle).play();}
+          window.Ara3DBridge?.onModelLoaded(gltf.animations?.length||0);
+        },undefined,error=>{console.error("Ara 3D model load failed",error);window.Ara3DBridge?.onModelError(String(error));});
+        window.setAra3DSpeaking=value=>{speaking=!!value;};
+        function resize(){renderer.setSize(window.innerWidth,window.innerHeight,false);camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();}window.addEventListener("resize",resize);
+        const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),0.05);elapsed+=dt;if(mixer)mixer.update(dt);if(jaw)jaw.rotation.x=speaking?Math.sin(elapsed*10)*0.16:0;
+          for(const m of morphs)m.mesh.morphTargetInfluences[m.index]=speaking?(0.25+Math.abs(Math.sin(elapsed*9))*0.55):0;
+          if(model&&!mixer)model.rotation.y=Math.sin(elapsed*0.35)*0.035;renderer.render(scene,camera);}animate();
+        </script></body></html>
         """.trimIndent()
     }
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -592,12 +468,12 @@ fun Ara 3D3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                     settings.useWideViewPort = true
                     addJavascriptInterface(object {
                         @android.webkit.JavascriptInterface
-                        fun onModelLoaded() { post { modelLoaded = true; modelFailed = false } }
+                        fun onModelLoaded(animationCount: Int) { post { modelLoaded = true; modelFailed = false } }
                         @android.webkit.JavascriptInterface
                         fun onFacialSupport(supported: Boolean) { post { facialSupport = supported } }
                         @android.webkit.JavascriptInterface
-                        fun onModelError() { post { modelFailed = true; modelLoaded = false } }
-                    }, "Ara 3DBridge")
+                        fun onModelError(message: String) { post { modelFailed = true; modelLoaded = false } }
+                    }, "Ara3DBridge")
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(
                             view: WebView?, request: android.webkit.WebResourceRequest?,
@@ -610,7 +486,7 @@ fun Ara 3D3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                 }
             },
             update = { view ->
-                view.evaluateJavascript("if (window.setAra 3DSpeaking) window.setAra 3DSpeaking($isSpeaking);", null)
+                view.evaluateJavascript("if (window.setAra3DSpeaking) window.setAra3DSpeaking($isSpeaking);", null)
             }
         )
         if (!modelLoaded && !modelFailed) {
