@@ -413,6 +413,8 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
         animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
         label = "priya_voice_glow"
     )
+    var modelLoaded by remember { mutableStateOf(false) }
+    var modelFailed by remember { mutableStateOf(false) }
     val html = remember {
         """
         <!doctype html>
@@ -438,6 +440,15 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
             interaction-prompt="none"
             shadow-intensity="0.8">
           </model-viewer>
+          <script>
+            const viewer = document.querySelector('model-viewer');
+            viewer.addEventListener('load', () => {
+              if (window.PriyaBridge) window.PriyaBridge.onModelLoaded();
+            });
+            viewer.addEventListener('error', () => {
+              if (window.PriyaBridge) window.PriyaBridge.onModelError();
+            });
+          </script>
         </body>
         </html>
         """.trimIndent()
@@ -452,12 +463,43 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
                     settings.domStorageEnabled = true
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
-                    webViewClient = WebViewClient()
+                    addJavascriptInterface(object {
+                        @android.webkit.JavascriptInterface
+                        fun onModelLoaded() {
+                            post { modelLoaded = true; modelFailed = false }
+                        }
+                        @android.webkit.JavascriptInterface
+                        fun onModelError() {
+                            post { modelFailed = true; modelLoaded = false }
+                        }
+                    }, "PriyaBridge")
+                    webViewClient = object : WebViewClient() {
+                        override fun onReceivedError(
+                            view: WebView?, request: android.webkit.WebResourceRequest?,
+                            error: android.webkit.WebResourceError?
+                        ) {
+                            if (request?.isForMainFrame == true) modelFailed = true
+                        }
+                    }
                     loadDataWithBaseURL("https://racterai.app/", html, "text/html", "UTF-8", null)
                 }
             },
             update = { }
         )
+        if (!modelLoaded && !modelFailed) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = Violet,
+                strokeWidth = 2.dp
+            )
+        }
+        if (modelFailed) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.CloudOff, contentDescription = null, tint = Muted)
+                Spacer(Modifier.height(5.dp))
+                Text("3D मॉडल लोड नहीं हुआ", color = Muted, fontSize = 11.sp)
+            }
+        }
         if (isSpeaking) {
             Box(
                 Modifier.fillMaxSize(0.96f)
@@ -466,7 +508,6 @@ fun Priya3DAvatar(modifier: Modifier = Modifier, isSpeaking: Boolean = false) {
         }
     }
 }
-
 @Composable
 fun AvatarOrb(modifier: Modifier = Modifier) {
     Box(
