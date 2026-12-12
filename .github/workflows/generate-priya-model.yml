@@ -2,6 +2,10 @@ name: Generate Priya 3D Model
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'app/src/main/assets/priya-character.json'
+      - '.github/workflows/generate-priya-model.yml'
 
 permissions:
   contents: write
