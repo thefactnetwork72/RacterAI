@@ -158,6 +158,14 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var apiKey by remember { mutableStateOf(prefs.getString("cohere_key", "") ?: "") }
  var personality by remember { mutableStateOf(prefs.getString("personality", "Warm, playful, caring and natural.") ?: "") }
  var language by remember { mutableStateOf(prefs.getString("language", "Hinglish") ?: "Hinglish") }
+ var darkTheme by remember { mutableStateOf(prefs.getBoolean("dark_theme", true)) }
+ var imageGenerationEnabled by remember { mutableStateOf(prefs.getBoolean("image_generation", false)) }
+ var imageInstruction by remember { mutableStateOf(prefs.getString("image_instruction", "Create vivid, cinematic, realistic images. Keep the subject consistent with the conversation.") ?: "") }
+ var pollinationsKey by remember { mutableStateOf(prefs.getString("pollinations_key", "") ?: "") }
+ val pageBg = if (darkTheme) Night else Color(0xFFF5F5F7)
+ val panelBg = if (darkTheme) Panel else Color(0xFFFFFFFF)
+ val primaryText = if (darkTheme) Color.White else Color(0xFF202124)
+ val secondaryText = if (darkTheme) Color.LightGray else Color(0xFF62666D)
  var showSettings by remember { mutableStateOf(false) }
  var showProfile by remember { mutableStateOf(false) }
  var videoMode by remember { mutableStateOf(false) }
@@ -211,8 +219,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    delay(250)
   }
  }
- MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
-  Box(Modifier.fillMaxSize().background(Night)) {
+ MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(background = pageBg, surface = panelBg, primary = Color(0xFF6750A4), onBackground = primaryText, onSurface = primaryText)) {
+  Box(Modifier.fillMaxSize().background(pageBg)) {
    if (videoMode) {
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -256,7 +264,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    } else {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-      Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onDoubleTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF30394B)), contentAlignment = Alignment.Center) {
         Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
        }
@@ -316,6 +324,10 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    if (showSettings) SettingsDialog(apiKey, { apiKey = it; prefs.edit().putString("cohere_key", it).apply() },
     personality, { personality = it; prefs.edit().putString("personality", it).apply() },
     language, { language = it; prefs.edit().putString("language", it).apply() },
+    darkTheme, { darkTheme = it; prefs.edit().putBoolean("dark_theme", it).apply() },
+    imageGenerationEnabled, { imageGenerationEnabled = it; prefs.edit().putBoolean("image_generation", it).apply() },
+    imageInstruction, { imageInstruction = it; prefs.edit().putString("image_instruction", it).apply() },
+    pollinationsKey, { pollinationsKey = it; prefs.edit().putString("pollinations_key", it).apply() },
     { chat = listOf("Ara" to "New chat started. Batao, kya baat karein?"); onStop(); avatarActivity = "idle" },
     { showSettings = false })
    if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, title = { Text("Edit profile") },
@@ -439,20 +451,41 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
 
 @Composable
 private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality: String, onPersonality: (String) -> Unit,
- language: String, onLanguage: (String) -> Unit, onNewChat: () -> Unit, onDismiss: () -> Unit) {
+ language: String, onLanguage: (String) -> Unit, darkTheme: Boolean, onTheme: (Boolean) -> Unit,
+ imageEnabled: Boolean, onImageEnabled: (Boolean) -> Unit, imageInstruction: String, onImageInstruction: (String) -> Unit,
+ pollinationsKey: String, onPollinationsKey: (String) -> Unit, onNewChat: () -> Unit, onDismiss: () -> Unit) {
  var key by remember(apiKey) { mutableStateOf(apiKey) }
  var persona by remember(personality) { mutableStateOf(personality) }
+ var imagePromptInstruction by remember(imageInstruction) { mutableStateOf(imageInstruction) }
+ var pollenKey by remember(pollinationsKey) { mutableStateOf(pollinationsKey) }
  AlertDialog(onDismissRequest = onDismiss, title = { Text("Ara configuration") },
   text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Cohere API key") }, singleLine = true)
    OutlinedTextField(value = persona, onValueChange = { persona = it }, label = { Text("Custom AI personality") }, minLines = 3)
+   Text("Theme", fontWeight = FontWeight.SemiBold)
+   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FilterChip(selected = darkTheme, onClick = { onTheme(true) }, label = { Text("Dark") })
+    FilterChip(selected = !darkTheme, onClick = { onTheme(false) }, label = { Text("Light") })
+   }
+   Divider()
+   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(Modifier.weight(1f)) {
+     Text("Image generation", fontWeight = FontWeight.SemiBold)
+     Text("Generate images from chat context", fontSize = 12.sp, color = Color.Gray)
+    }
+    Switch(checked = imageEnabled, onCheckedChange = onImageEnabled)
+   }
+   OutlinedTextField(value = imagePromptInstruction, onValueChange = { imagePromptInstruction = it }, label = { Text("Custom image instruction") }, minLines = 2)
+   OutlinedTextField(value = pollenKey, onValueChange = { pollenKey = it }, label = { Text("Pollinations API key (optional)") }, singleLine = true)
+   Text("Pollinations currently requires an authorized key for new image generations; add your own key to enable uncached requests.", fontSize = 11.sp, color = Color.Gray)
+   Divider()
    Text("AI language", fontWeight = FontWeight.SemiBold)
    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     listOf("Hindi", "Hinglish", "English").forEach { choice -> FilterChip(selected = language == choice, onClick = { onLanguage(choice) }, label = { Text(choice) }) }
    }
    TextButton(onClick = onNewChat) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("New chat") }
   } },
-  confirmButton = { TextButton(onClick = { onKey(key); onPersonality(persona); onDismiss() }) { Text("Save") } },
+  confirmButton = { TextButton(onClick = { onKey(key); onPersonality(persona); onImageInstruction(imagePromptInstruction); onPollinationsKey(pollenKey); onDismiss() }) { Text("Save") } },
   dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
