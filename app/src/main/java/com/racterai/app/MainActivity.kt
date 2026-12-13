@@ -161,7 +161,6 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var darkTheme by remember { mutableStateOf(prefs.getBoolean("dark_theme", true)) }
  var imageGenerationEnabled by remember { mutableStateOf(prefs.getBoolean("image_generation", false)) }
  var imageInstruction by remember { mutableStateOf(prefs.getString("image_instruction", "Create vivid, cinematic, realistic images. Keep the subject consistent with the conversation.") ?: "") }
- var pollinationsKey by remember { mutableStateOf(prefs.getString("pollinations_key", "") ?: "") }
  val pageBg = if (darkTheme) Night else Color(0xFFF5F5F7)
  val panelBg = if (darkTheme) Panel else Color(0xFFFFFFFF)
  val primaryText = if (darkTheme) Color.White else Color(0xFF202124)
@@ -198,12 +197,12 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    if (wantsImage) {
     val transcript = (chat.takeLast(8).map { it.first + ": " + it.second } + (name + ": " + message)).joinToString("\\n")
     val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
-    val imagePath = generatePollinationsImage(pollinationsKey, hiddenPrompt, context.cacheDir)
+    val imagePath = generatePollinationsImage(hiddenPrompt, context.cacheDir)
     if (imagePath != null) {
      chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
      if (speakerOn) onSpeak("Image taiyar hai.")
     } else {
-     val error = if (pollinationsKey.isBlank()) "Image generation ke liye Settings mein apni Pollinations API key add karo." else "Image generate nahi ho paayi. Pollinations key, quota aur internet check karo."
+     val error = "Free image generation abhi available nahi hai. Internet connection check karke dobara try karo."
      chat = chat + ("Ara" to error)
      if (speakerOn) onSpeak(error)
     }
@@ -372,7 +371,6 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     darkTheme, { darkTheme = it; prefs.edit().putBoolean("dark_theme", it).apply() },
     imageGenerationEnabled, { imageGenerationEnabled = it; prefs.edit().putBoolean("image_generation", it).apply() },
     imageInstruction, { imageInstruction = it; prefs.edit().putString("image_instruction", it).apply() },
-    pollinationsKey, { pollinationsKey = it; prefs.edit().putString("pollinations_key", it).apply() },
     { chat = listOf("Ara" to "New chat started. Batao, kya baat karein?"); onStop(); avatarActivity = "idle" },
     { showSettings = false })
    if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, colors = AlertDialogDefaults.colors(containerColor = panelBg, titleContentColor = primaryText, textContentColor = primaryText), title = { Text("Edit profile", color = primaryText) },
@@ -425,16 +423,22 @@ private suspend fun createImagePrompt(apiKey: String, customInstruction: String,
  } catch (_: Exception) { customInstruction + ". " + conversation }
 }
 
-private suspend fun generatePollinationsImage(apiKey: String, prompt: String, cacheDir: java.io.File): String? = withContext(Dispatchers.IO) {
- if (apiKey.isBlank()) return@withContext null
+private suspend fun generatePollinationsImage(prompt: String, cacheDir: java.io.File): String? = withContext(Dispatchers.IO) {
  try {
-  val url = URL("https://gen.pollinations.ai/image/" + Uri.encode(prompt) + "?model=black-forest-labs/flux.1-schnell&width=1024&height=1024&nologo=true&private=true")
+  // Pollinations Classic free route: no API key or account required (rate-limited).
+  val url = URL("https://image.pollinations.ai/prompt/" + Uri.encode(prompt) + "?width=1024&height=1024&nologo=true")
   val connection = url.openConnection() as HttpURLConnection
-  connection.connectTimeout = 30000; connection.readTimeout = 120000
-  connection.setRequestProperty("Authorization", "Bearer " + apiKey)
+  connection.connectTimeout = 30000
+  connection.readTimeout = 120000
   connection.setRequestProperty("Accept", "image/*")
-  if (connection.responseCode !in 200..299) { connection.disconnect(); return@withContext null }
-  val bytes = connection.inputStream.use { it.readBytes() }; connection.disconnect()
+  connection.setRequestProperty("User-Agent", "RacterAI/1.0")
+  val responseCode = connection.responseCode
+  if (responseCode !in 200..299 || !connection.contentType.orEmpty().startsWith("image/")) {
+   connection.disconnect()
+   return@withContext null
+  }
+  val bytes = connection.inputStream.use { it.readBytes() }
+  connection.disconnect()
   if (bytes.isEmpty()) return@withContext null
   val file = java.io.File(cacheDir, "ara_image_" + System.currentTimeMillis() + ".jpg")
   file.writeBytes(bytes)
@@ -559,11 +563,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
 private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality: String, onPersonality: (String) -> Unit,
  language: String, onLanguage: (String) -> Unit, darkTheme: Boolean, onTheme: (Boolean) -> Unit,
  imageEnabled: Boolean, onImageEnabled: (Boolean) -> Unit, imageInstruction: String, onImageInstruction: (String) -> Unit,
- pollinationsKey: String, onPollinationsKey: (String) -> Unit, onNewChat: () -> Unit, onDismiss: () -> Unit) {
+ onNewChat: () -> Unit, onDismiss: () -> Unit) {
  var key by remember(apiKey) { mutableStateOf(apiKey) }
  var persona by remember(personality) { mutableStateOf(personality) }
  var imagePromptInstruction by remember(imageInstruction) { mutableStateOf(imageInstruction) }
- var pollenKey by remember(pollinationsKey) { mutableStateOf(pollinationsKey) }
  AlertDialog(onDismissRequest = onDismiss, colors = AlertDialogDefaults.colors(containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, textContentColor = MaterialTheme.colorScheme.onSurface), title = { Text("Ara configuration", color = MaterialTheme.colorScheme.onSurface) },
   text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Cohere API key") }, singleLine = true)
@@ -582,8 +585,6 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
     Switch(checked = imageEnabled, onCheckedChange = onImageEnabled)
    }
    OutlinedTextField(value = imagePromptInstruction, onValueChange = { imagePromptInstruction = it }, label = { Text("Custom image instruction") }, minLines = 2)
-   OutlinedTextField(value = pollenKey, onValueChange = { pollenKey = it }, label = { Text("Pollinations API key (required)") }, singleLine = true)
-   Text("Pollinations currently requires an authorized key for new image generations; add your own key to enable uncached requests.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
    Divider()
    Text("AI language", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -591,7 +592,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
    }
    TextButton(onClick = onNewChat) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("New chat") }
   } },
-  confirmButton = { TextButton(onClick = { onKey(key); onPersonality(persona); onImageInstruction(imagePromptInstruction); onPollinationsKey(pollenKey); onDismiss() }) { Text("Save") } },
+  confirmButton = { TextButton(onClick = { onKey(key); onPersonality(persona); onImageInstruction(imagePromptInstruction); onDismiss() }) { Text("Save") } },
   dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
