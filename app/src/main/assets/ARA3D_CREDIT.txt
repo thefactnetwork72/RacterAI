@@ -1,0 +1,4 @@
+Character generated with Ara 3D Gen (https://ara3dgen.com/).
+Ara 3D Gen source code is MIT-licensed; character data is based on MakeHuman CC0 assets.
+Export: The Bride, rigged GLB, medium detail, idle/walk/run/emotes animations,
+facial expression blend shapes and speech visemes.
