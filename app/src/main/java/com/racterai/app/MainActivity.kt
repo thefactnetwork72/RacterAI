@@ -2,6 +2,8 @@ package com.racterai.app
 
 import android.Manifest
 import android.content.Intent
+import android.media.AudioAttributes
+import android.util.Log
 import android.content.pm.PackageManager
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -48,6 +50,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
+import java.util.Locale
 
 private val Night = Color(0xFF10131B)
 private val Panel = Color(0xFF1B2230)
@@ -57,6 +60,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  private var tts: TextToSpeech? = null
  private var recognizer: SpeechRecognizer? = null
  private var speechReady = false
+ private var queuedSpeech: String? = null
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -70,8 +74,34 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   tts = TextToSpeech(this, this)
   setContent { AraHome({ speak(it) }, { startListening() }, { stopVoice() }) }
  }
- override fun onInit(status: Int) { speechReady = status == TextToSpeech.SUCCESS }
- private fun speak(text: String) { if (speechReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ara_reply") }
+ override fun onInit(status: Int) {
+  speechReady = status == TextToSpeech.SUCCESS
+  if (!speechReady) {
+   runOnUiThread { Toast.makeText(this, "Text-to-speech engine initialize nahi hua. Phone Settings mein Speech output check karein.", Toast.LENGTH_LONG).show() }
+   return
+  }
+  tts?.setAudioAttributes(AudioAttributes.Builder()
+   .setUsage(AudioAttributes.USAGE_MEDIA)
+   .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+   .build())
+  tts?.setSpeechRate(1.0f)
+  val hindiResult = tts?.setLanguage(Locale("hi", "IN"))
+  if (hindiResult == TextToSpeech.LANG_MISSING_DATA || hindiResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+   tts?.setLanguage(Locale.getDefault())
+  }
+  queuedSpeech?.let { queued ->
+   queuedSpeech = null
+   speak(queued)
+  }
+ }
+ private fun speak(text: String) {
+  if (!speechReady) { queuedSpeech = text; return }
+  val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH,
+   Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }, "ara_reply")
+  if (result == TextToSpeech.ERROR) {
+   Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
+  }
+ }
  private fun stopVoice() { recognizer?.cancel(); tts?.stop() }
  private fun startListening() {
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -224,6 +254,7 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
 @Composable
 private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
  var modelLoaded by remember { mutableStateOf(false) }
+ var modelError by remember { mutableStateOf<String?>(null) }
  val currentActivity by rememberUpdatedState(activity)
  Box(modifier.fillMaxSize()) {
   AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
@@ -233,8 +264,21 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
     var animationEpochNanos = 0L
     var lastActivity = currentActivity
     try {
-     ctx.assets.open("ara.glb").use { stream -> viewer.loadModelGlb(ByteBuffer.wrap(stream.readBytes())); modelLoaded = true }
-    } catch (_: Exception) { modelLoaded = false }
+     ctx.assets.open("ara.glb").use { stream ->
+      val bytes = stream.readBytes()
+      viewer.loadModelGlb(ByteBuffer.wrap(bytes))
+      check(viewer.asset != null) { "Filament could not parse ara.glb" }
+      // Fit the complete character into Filament's default camera framing.
+      viewer.transformToUnitCube()
+      modelLoaded = true
+      modelError = null
+      Log.i("RacterAI", "Ara GLB loaded: ${bytes.size} bytes")
+     }
+    } catch (error: Throwable) {
+     modelLoaded = false
+     modelError = error.message ?: error.javaClass.simpleName
+     Log.e("RacterAI", "Ara model load failed", error)
+    }
     val choreographer = android.view.Choreographer.getInstance()
     val frame = object : android.view.Choreographer.FrameCallback {
      override fun doFrame(frameTimeNanos: Long) {
@@ -278,8 +322,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
     Icon(Icons.Default.Face3, null, tint = Accent, modifier = Modifier.size(92.dp))
    }
    Spacer(Modifier.height(18.dp))
-   Text("Ara 3D model asset pending", color = Color.White, fontWeight = FontWeight.SemiBold)
-   Text("Add the licensed humanoid GLB at app/src/main/assets/ara.glb", color = Color.LightGray, fontSize = 11.sp)
+   Text(if (modelError == null) "Ara 3D model loading…" else "Ara 3D load failed", color = Color.White, fontWeight = FontWeight.SemiBold)
+   Text(modelError ?: "Please wait while Filament loads the character.", color = Color.LightGray, fontSize = 11.sp)
   }
  }
 }
