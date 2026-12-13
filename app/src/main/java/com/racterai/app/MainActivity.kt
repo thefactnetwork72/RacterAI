@@ -194,16 +194,33 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   busy = true
   avatarActivity = "thinking"
   scope.launch {
-   val answer = askCohere(apiKey, personality, language, message)
-   chat = chat + ("Ara" to answer)
-   if (speakerOn) {
-    avatarActivity = "speaking"
-    onSpeak(answer)
-   } else avatarActivity = "idle"
-   busy = false
-   if (speakerOn) {
-    delay((answer.length * 55L).coerceIn(1800L, 12000L))
+   val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make)\\\\s+(an?\\\\s+)?(image|picture|photo|illustration)", RegexOption.IGNORE_CASE).containsMatchIn(message)
+   if (wantsImage) {
+    val transcript = (chat.takeLast(8).map { it.first + ": " + it.second } + (name + ": " + message)).joinToString("\\n")
+    val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
+    val imagePath = generatePollinationsImage(pollinationsKey, hiddenPrompt, context.cacheDir)
+    if (imagePath != null) {
+     chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
+     if (speakerOn) onSpeak("Image taiyar hai.")
+    } else {
+     val error = if (pollinationsKey.isBlank()) "Image generation ke liye Settings mein apni Pollinations API key add karo." else "Image generate nahi ho paayi. Pollinations key, quota aur internet check karo."
+     chat = chat + ("Ara" to error)
+     if (speakerOn) onSpeak(error)
+    }
     avatarActivity = "idle"
+    busy = false
+   } else {
+    val answer = askCohere(apiKey, personality, language, message)
+    chat = chat + ("Ara" to answer)
+    if (speakerOn) {
+     avatarActivity = "speaking"
+     onSpeak(answer)
+    } else avatarActivity = "idle"
+    busy = false
+    if (speakerOn) {
+     delay((answer.length * 55L).coerceIn(1800L, 12000L))
+     avatarActivity = "idle"
+    }
    }
   }
  }
@@ -296,7 +313,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
         ).background(if (fromAra) Panel else Color(0xFF39304F)).padding(horizontal = 14.dp, vertical = 11.dp)) {
          Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) Accent else Color(0xFFD8CCFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
          Spacer(Modifier.height(4.dp))
-         Text(message.second, color = Color.White, fontSize = 15.sp)
+         if (fromAra && message.second.startsWith("IMAGE_FILE:")) {
+          GeneratedImage(message.second.removePrefix("IMAGE_FILE:"))
+         } else {
+          Text(message.second, color = primaryText, fontSize = 15.sp)
+         }
         }
        }
       }
@@ -339,6 +360,62 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     dismissButton = { TextButton(onClick = { showProfile = false }) { Text("Cancel") } })
   }
  }
+}
+
+@Composable
+private fun GeneratedImage(path: String) {
+ AndroidView(
+  modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp).clip(RoundedCornerShape(14.dp)),
+  factory = { ctx ->
+   android.widget.ImageView(ctx).apply {
+    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+    setImageBitmap(android.graphics.BitmapFactory.decodeFile(path))
+   }
+  },
+  update = { view ->
+   if (view.tag != path) {
+    view.tag = path
+    view.setImageBitmap(android.graphics.BitmapFactory.decodeFile(path))
+   }
+  }
+ )
+}
+
+private suspend fun createImagePrompt(apiKey: String, customInstruction: String, conversation: String): String = withContext(Dispatchers.IO) {
+ if (apiKey.isBlank()) return@withContext customInstruction + ". " + conversation
+ try {
+  val connection = URL("https://api.cohere.com/v2/chat").openConnection() as HttpURLConnection
+  connection.requestMethod = "POST"; connection.connectTimeout = 20000; connection.readTimeout = 30000; connection.doOutput = true
+  connection.setRequestProperty("Authorization", "Bearer " + apiKey)
+  connection.setRequestProperty("Content-Type", "application/json")
+  val system = "Create one hidden image-generation prompt from the custom instruction and conversation. Output only a concise, vivid, visually specific prompt. No explanation, labels or quotation marks. " + customInstruction
+  val messages = JSONArray()
+   .put(JSONObject().put("role", "system").put("content", system))
+   .put(JSONObject().put("role", "user").put("content", conversation))
+  val body = JSONObject().put("model", "command-a-03-2025").put("messages", messages)
+  connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+  val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+  val json = JSONObject(stream.bufferedReader().use { it.readText() }); connection.disconnect()
+  json.optJSONObject("message")?.optJSONArray("content")?.optJSONObject(0)?.optString("text")?.takeIf { it.isNotBlank() }
+   ?: (customInstruction + ". " + conversation)
+ } catch (_: Exception) { customInstruction + ". " + conversation }
+}
+
+private suspend fun generatePollinationsImage(apiKey: String, prompt: String, cacheDir: java.io.File): String? = withContext(Dispatchers.IO) {
+ if (apiKey.isBlank()) return@withContext null
+ try {
+  val url = URL("https://gen.pollinations.ai/image/" + Uri.encode(prompt) + "?model=black-forest-labs/flux.1-schnell&width=1024&height=1024&nologo=true&private=true")
+  val connection = url.openConnection() as HttpURLConnection
+  connection.connectTimeout = 30000; connection.readTimeout = 120000
+  connection.setRequestProperty("Authorization", "Bearer " + apiKey)
+  connection.setRequestProperty("Accept", "image/*")
+  if (connection.responseCode !in 200..299) { connection.disconnect(); return@withContext null }
+  val bytes = connection.inputStream.use { it.readBytes() }; connection.disconnect()
+  if (bytes.isEmpty()) return@withContext null
+  val file = java.io.File(cacheDir, "ara_image_" + System.currentTimeMillis() + ".jpg")
+  file.writeBytes(bytes)
+  file.absolutePath
+ } catch (_: Exception) { null }
 }
 
 @Composable
