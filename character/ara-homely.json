@@ -1,0 +1,27 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Bride",
+  "params": {
+    "name": "Ara",
+    "gender": 0,
+    "african": 0,
+    "asian": 0.08,
+    "caucasian": 0.92,
+    "hair": "long01",
+    "hairTint": "#171310",
+    "outfit": "female_casualsuit02",
+    "shoes": "shoes03",
+    "hat": "none",
+    "accessories": [],
+    "earrings": "none",
+    "facialHair": "none",
+    "makeup": 0,
+    "expression": "neutral",
+    "faceShapes": true,
+    "speechShapes": true,
+    "animations": true,
+    "detail": "medium"
+  }
+}
