@@ -195,14 +195,14 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   scope.launch {
    val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make|banao)\\s+(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra)", RegexOption.IGNORE_CASE).containsMatchIn(message)
    if (wantsImage) {
-    val transcript = (chat.takeLast(8).map { it.first + ": " + it.second } + (name + ": " + message)).joinToString("\\n")
+    val transcript = chat.takeLast(8).joinToString("\\n") { it.first + ": " + it.second }
     val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
-    val imagePath = generatePollinationsImage(hiddenPrompt, context.cacheDir)
+    val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
     if (imagePath != null) {
      chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
      if (speakerOn) onSpeak("Image taiyar hai.")
     } else {
-     val error = "Free image generation abhi available nahi hai. Internet connection check karke dobara try karo."
+     val error = if (apiKey.isBlank()) "Image banane se pehle Settings mein Cohere API key add karo. Cohere image prompt taiyar karta hai." else "Image prompt ya free image generation fail ho gayi. Internet check karke dobara try karo."
      chat = chat + ("Ara" to error)
      if (speakerOn) onSpeak(error)
     }
@@ -403,24 +403,31 @@ private fun GeneratedImage(path: String) {
  )
 }
 
-private suspend fun createImagePrompt(apiKey: String, customInstruction: String, conversation: String): String = withContext(Dispatchers.IO) {
- if (apiKey.isBlank()) return@withContext customInstruction + ". " + conversation
+private suspend fun createImagePrompt(apiKey: String, customInstruction: String, conversation: String): String? = withContext(Dispatchers.IO) {
+ if (apiKey.isBlank()) return@withContext null
  try {
   val connection = URL("https://api.cohere.com/v2/chat").openConnection() as HttpURLConnection
-  connection.requestMethod = "POST"; connection.connectTimeout = 20000; connection.readTimeout = 30000; connection.doOutput = true
+  connection.requestMethod = "POST"
+  connection.connectTimeout = 20000
+  connection.readTimeout = 30000
+  connection.doOutput = true
   connection.setRequestProperty("Authorization", "Bearer " + apiKey)
   connection.setRequestProperty("Content-Type", "application/json")
-  val system = "Create one hidden image-generation prompt from the custom instruction and conversation. Output only a concise, vivid, visually specific prompt. No explanation, labels or quotation marks. " + customInstruction
+  val custom = customInstruction.ifBlank { "Follow the image request and conversation naturally; choose a fitting high-quality visual style." }
+  val system = "You are an expert visual prompt writer. Use the custom image instructions and recent conversation to infer exactly what image is wanted. Return ONE concise, vivid, visually rich image-generation prompt of about 35-65 words. Describe the main subject, action, setting, composition, lighting, mood, color palette and visual style where relevant. Preserve important details from the conversation and resolve ambiguity sensibly. Do not mention chat, instructions, prompts or AI. No explanations, headings, quotes, or text in the image unless explicitly requested. Custom image instructions: " + custom
   val messages = JSONArray()
    .put(JSONObject().put("role", "system").put("content", system))
-   .put(JSONObject().put("role", "user").put("content", conversation))
+   .put(JSONObject().put("role", "user").put("content", conversation.takeLast(6000)))
   val body = JSONObject().put("model", "command-a-03-2025").put("messages", messages)
   connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-  val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-  val json = JSONObject(stream.bufferedReader().use { it.readText() }); connection.disconnect()
-  json.optJSONObject("message")?.optJSONArray("content")?.optJSONObject(0)?.optString("text")?.takeIf { it.isNotBlank() }
-   ?: (customInstruction + ". " + conversation)
- } catch (_: Exception) { customInstruction + ". " + conversation }
+  val responseCode = connection.responseCode
+  val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+  val json = JSONObject(stream.bufferedReader().use { it.readText() })
+  connection.disconnect()
+  if (responseCode !in 200..299) return@withContext null
+  json.optJSONObject("message")?.optJSONArray("content")?.optJSONObject(0)?.optString("text")
+   ?.trim()?.trim('"', '\'', '“', '”')?.takeIf { it.isNotBlank() }?.take(1200)
+ } catch (_: Exception) { null }
 }
 
 private suspend fun generatePollinationsImage(prompt: String, cacheDir: java.io.File): String? = withContext(Dispatchers.IO) {
