@@ -118,7 +118,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
   }
   if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-   Toast.makeText(this, "Speech recognition is not available", Toast.LENGTH_LONG).show(); return
+   pendingVoiceError = "Speech recognition is not available on this device."
+   return
   }
   recognizer?.destroy()
   pendingVoiceError = null
@@ -552,13 +553,28 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       try {
        val animator = viewer.animator
        if (animator != null && animator.animationCount > 0) {
+        val activityKey = currentActivity.lowercase(Locale.ROOT)
+        val keywords = when (activityKey) {
+         "speaking" -> listOf("talk", "speak", "conversation")
+         "listening" -> listOf("listen", "attentive")
+         "thinking" -> listOf("think", "ponder")
+         else -> listOf("idle", "stand", "rest")
+        }
+        var selectedAnimation = 0
+        for (index in 0 until animator.animationCount) {
+         val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
+         if (keywords.any { animationName.contains(it) }) {
+          selectedAnimation = index
+          break
+         }
+        }
         if (lastActivity != currentActivity || animationEpochNanos == 0L) {
          lastActivity = currentActivity
          animationEpochNanos = frameTimeNanos
         }
-        val duration = animator.getAnimationDuration(0).coerceAtLeast(0.05f)
+        val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
         val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f) % duration
-        animator.applyAnimation(0, elapsed)
+        animator.applyAnimation(selectedAnimation, elapsed)
         animator.updateBoneMatrices()
        }
        viewer.render(frameTimeNanos)
@@ -640,7 +656,7 @@ private suspend fun askCohere(apiKey: String, personality: String, language: Str
   connection.setRequestProperty("Content-Type", "application/json")
   val messages = JSONArray()
    .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "."))
-  history.forEach { (speaker, text) ->
+  history.filterNot { it.second.startsWith("IMAGE_FILE:") }.forEach { (speaker, text) ->
    messages.put(JSONObject().put("role", if (speaker == "Ara") "assistant" else "user").put("content", text))
   }
   val body = JSONObject().put("model", "command-a-03-2025").put("messages", messages)
