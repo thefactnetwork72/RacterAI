@@ -445,32 +445,26 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    val surface = android.view.SurfaceView(ctx)
    try {
     val viewer = ModelViewer(surface)
-    // High-key, shadow-free studio lighting. Strong frontal illumination avoids a dark face.
+    // Neutral 360-degree studio lighting: illuminate front, back and both sides.
+    // A front-only setup made the avatar's rear appear nearly black when rotated.
     val engine = viewer.engine
-    val keyLight = EntityManager.get().create()
-    LightManager.Builder(LightManager.Type.DIRECTIONAL)
-     .color(1.0f, 1.0f, 1.0f)
-     .intensity(150000.0f)
-     .direction(0.0f, -0.12f, -1.0f)
-     .castShadows(false)
-     .build(engine, keyLight)
-    viewer.scene.addEntity(keyLight)
-    val fillLight = EntityManager.get().create()
-    LightManager.Builder(LightManager.Type.DIRECTIONAL)
-     .color(1.0f, 0.96f, 0.92f)
-     .intensity(100000.0f)
-     .direction(0.0f, 0.0f, 1.0f)
-     .castShadows(false)
-     .build(engine, fillLight)
-    viewer.scene.addEntity(fillLight)
-    val faceLight = EntityManager.get().create()
-    LightManager.Builder(LightManager.Type.DIRECTIONAL)
-     .color(1.0f, 1.0f, 1.0f)
-     .intensity(80000.0f)
-     .direction(0.35f, -0.35f, -1.0f)
-     .castShadows(false)
-     .build(engine, faceLight)
-    viewer.scene.addEntity(faceLight)
+    val studioLights = listOf(
+     Triple(floatArrayOf(0.0f, -0.18f, -1.0f), 95000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
+     Triple(floatArrayOf(0.0f, -0.12f, 1.0f), 85000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
+     Triple(floatArrayOf(-1.0f, -0.15f, 0.0f), 55000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
+     Triple(floatArrayOf(1.0f, -0.15f, 0.0f), 55000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
+     Triple(floatArrayOf(0.0f, -1.0f, 0.0f), 35000.0f, floatArrayOf(1.0f, 1.0f, 1.0f))
+    )
+    studioLights.forEach { (direction, intensity, color) ->
+     val light = EntityManager.get().create()
+     LightManager.Builder(LightManager.Type.DIRECTIONAL)
+      .color(color[0], color[1], color[2])
+      .intensity(intensity)
+      .direction(direction[0], direction[1], direction[2])
+      .castShadows(false)
+      .build(engine, light)
+     viewer.scene.addEntity(light)
+    }
     viewer.scene.skybox = Skybox.Builder()
      .color(0.88f, 0.90f, 0.94f, 1.0f)
      .build(engine)
