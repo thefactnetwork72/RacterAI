@@ -263,7 +263,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Icon(Icons.Default.ArrowBack, "Back to chat", tint = Color.White)
       }
       Column(Modifier.weight(1f)) {
-       Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+       Text("Ara", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
        Text(if (busy) "Thinking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = Color.LightGray, fontSize = 11.sp)
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
@@ -335,7 +335,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
         Column(Modifier.widthIn(max = 300.dp).clip(
          RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromAra) 5.dp else 18.dp, bottomEnd = if (fromAra) 18.dp else 5.dp)
         ).background(if (fromAra) panelBg else if (darkTheme) Color(0xFF39304F) else Color(0xFFE9E1F7)).padding(horizontal = 14.dp, vertical = 11.dp)) {
-         Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) Accent else Color(0xFFD8CCFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+         Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) MaterialTheme.colorScheme.primary else if (darkTheme) Color(0xFFD8CCFF) else Color(0xFF5B438C), fontSize = 10.sp, fontWeight = FontWeight.Bold)
          Spacer(Modifier.height(4.dp))
          if (fromAra && message.second.startsWith("IMAGE_FILE:")) {
           GeneratedImage(message.second.removePrefix("IMAGE_FILE:"))
