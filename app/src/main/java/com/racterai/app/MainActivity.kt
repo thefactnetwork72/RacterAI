@@ -230,7 +230,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    val surface = android.view.SurfaceView(ctx)
    try {
     val viewer = ModelViewer(surface)
-    viewer.autoPlayAnimations = false
     var animationEpochNanos = 0L
     var lastActivity = currentActivity
     try {
