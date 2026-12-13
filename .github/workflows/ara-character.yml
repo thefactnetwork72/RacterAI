@@ -1,0 +1,81 @@
+name: Generate Ara 3D Bride and build APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ara-character.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Generate rigged Bride character
+        run: |
+          npx -y ara3d@latest export --preset "The Bride" --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
+          MODEL="$(find build/ara-character -type f -name '*.glb' -print -quit)"
+          test -n "$MODEL"
+          node - "$MODEL" <<'NODE'
+          const fs = require('fs');
+          const file = process.argv[2];
+          const b = fs.readFileSync(file);
+          if (b.toString('utf8', 0, 4) !== 'glTF') throw new Error('Not a GLB file');
+          let p = 12, doc = null;
+          while (p + 8 <= b.length) {
+            const n = b.readUInt32LE(p), type = b.readUInt32LE(p + 4); p += 8;
+            if (type === 0x4e4f534a) { doc = JSON.parse(b.toString('utf8', p, p + n)); break; }
+            p += n;
+          }
+          if (!doc) throw new Error('GLB JSON chunk missing');
+          const names = new Set();
+          function walk(x) {
+            if (!x || typeof x !== 'object') return;
+            if (Array.isArray(x.targetNames)) x.targetNames.forEach(v => names.add(v));
+            for (const v of Object.values(x)) walk(v);
+          }
+          walk(doc);
+          const required = ['viseme_PP','viseme_FF','viseme_TH','viseme_DD','viseme_kk','viseme_CH','viseme_SS','viseme_nn','viseme_RR','viseme_aa','viseme_E','viseme_I','viseme_O','viseme_U'];
+          const missing = required.filter(v => !names.has(v));
+          if (missing.length) throw new Error('Missing speech visemes: ' + missing.join(', '));
+          if (!doc.animations || !doc.animations.length) throw new Error('No character animations exported');
+          console.log('Validated GLB:', file, 'morph targets:', names.size, 'animations:', doc.animations.length);
+          NODE
+          mkdir -p app/src/main/assets
+          cp "$MODEL" app/src/main/assets/ara.glb
+          rm -f app/src/main/assets/MARROW_CREDIT.txt
+          cat > app/src/main/assets/ARA3D_CREDIT.txt <<'EOF'
+          Character generated with Ara 3D Gen (https://ara3dgen.com/).
+          Ara 3D Gen source code is MIT-licensed; character data is based on MakeHuman CC0 assets.
+          Export: The Bride, rigged GLB, medium detail, idle/walk/run/emotes animations,
+          facial expression blend shapes and speech visemes.
+          EOF
+      - name: Commit verified replacement model
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/ara.glb app/src/main/assets/ARA3D_CREDIT.txt app/src/main/assets/MARROW_CREDIT.txt
+          git commit -m "Replace Elena with Ara 3D Bride avatar"
+          git push
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RacterAI-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
