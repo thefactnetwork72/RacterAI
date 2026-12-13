@@ -472,8 +472,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      .build(engine, faceLight)
     viewer.scene.addEntity(faceLight)
     viewer.scene.skybox = Skybox.Builder()
-     .color(0.62f, 0.65f, 0.70f, 1.0f)
+     .color(0.88f, 0.90f, 0.94f, 1.0f)
      .build(engine)
+    // Lift the entire rendered scene exposure, not just the avatar lights.
+    // Filament exposure: aperture f/4, shutter 1/30s, ISO 200.
+    viewer.camera.setExposure(4.0f, 1.0f / 30.0f, 200.0f)
     var animationEpochNanos = 0L
     var lastActivity = currentActivity
     try {
