@@ -236,7 +236,24 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    delay(250)
   }
  }
- MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(background = pageBg, surface = panelBg, primary = Color(0xFF6750A4), onBackground = primaryText, onSurface = primaryText)) {
+ val appColorScheme = if (darkTheme) {
+  darkColorScheme(
+   primary = Accent, onPrimary = Color(0xFF21163D),
+   background = pageBg, onBackground = primaryText,
+   surface = panelBg, onSurface = primaryText,
+   surfaceVariant = Color(0xFF283142), onSurfaceVariant = secondaryText,
+   outline = Color(0xFF596273)
+  )
+ } else {
+  lightColorScheme(
+   primary = Color(0xFF6750A4), onPrimary = Color.White,
+   background = pageBg, onBackground = primaryText,
+   surface = panelBg, onSurface = primaryText,
+   surfaceVariant = Color(0xFFECE8F4), onSurfaceVariant = secondaryText,
+   outline = Color(0xFF77717F)
+  )
+ }
+ MaterialTheme(colorScheme = appColorScheme) {
   Box(Modifier.fillMaxSize().background(pageBg)) {
    if (videoMode) {
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
@@ -249,7 +266,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp)
        Text(if (busy) "Thinking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = Color.LightGray, fontSize = 11.sp)
       }
-      IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = Color.White) }
+      IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
      Spacer(Modifier.weight(1f))
      if (chat.isNotEmpty()) {
@@ -280,7 +297,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     }
    } else {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF30394B)), contentAlignment = Alignment.Center) {
         if (photoUri != null) {
@@ -295,11 +312,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text("Chat mode", color = Color.LightGray, fontSize = 11.sp)
+        Text("Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = { videoMode = true; avatarActivity = "idle" }) {
-       Icon(Icons.Default.Videocam, "Video mode", tint = Accent, modifier = Modifier.size(26.dp))
+       Icon(Icons.Default.Videocam, "Video mode", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
       }
       IconButton(onClick = { showSettings = true }) {
        Icon(Icons.Default.Settings, "Configuration", tint = Color.White)
@@ -317,7 +334,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromAra) Arrangement.Start else Arrangement.End) {
         Column(Modifier.widthIn(max = 300.dp).clip(
          RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromAra) 5.dp else 18.dp, bottomEnd = if (fromAra) 18.dp else 5.dp)
-        ).background(if (fromAra) Panel else Color(0xFF39304F)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+        ).background(if (fromAra) panelBg else if (darkTheme) Color(0xFF39304F) else Color(0xFFE9E1F7)).padding(horizontal = 14.dp, vertical = 11.dp)) {
          Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) Accent else Color(0xFFD8CCFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
          Spacer(Modifier.height(4.dp))
          if (fromAra && message.second.startsWith("IMAGE_FILE:")) {
@@ -329,21 +346,21 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        }
       }
       if (busy) item {
-       Text("Ara is typing…", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+       Text("Ara is typing…", color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
       }
      }
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(panelBg).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-       Icon(Icons.Default.Mic, "Voice input", tint = Accent)
+       Icon(Icons.Default.Mic, "Voice input", tint = MaterialTheme.colorScheme.primary)
       }
       BasicTextField(
        value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-       textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-       cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-       decorationBox = { inner -> Box { if (input.isEmpty()) Text("Message Ara…", color = Color.Gray); inner() } }
+       textStyle = TextStyle(color = primaryText, fontSize = 15.sp),
+       cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+       decorationBox = { inner -> Box { if (input.isEmpty()) Text("Message Ara…", color = secondaryText); inner() } }
       )
       IconButton(enabled = !busy, onClick = { sendMessage(input) }) {
-       Icon(Icons.Default.Send, "Send", tint = Accent)
+       Icon(Icons.Default.Send, "Send", tint = MaterialTheme.colorScheme.primary)
       }
      }
      Spacer(Modifier.height(4.dp))
@@ -429,9 +446,9 @@ private suspend fun generatePollinationsImage(apiKey: String, prompt: String, ca
 private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, danger: Boolean = false, onClick: () -> Unit) {
  Column(horizontalAlignment = Alignment.CenterHorizontally) {
   IconButton(onClick = onClick, modifier = Modifier.size(58.dp).clip(CircleShape).background(if (danger) Color(0xFF642D3A).copy(alpha = .75f) else Color.White.copy(alpha = .10f))) {
-   Icon(icon, label, tint = if (danger) Color(0xFFFF9AA8) else if (active) Accent else Color.White, modifier = Modifier.size(25.dp))
+   Icon(icon, label, tint = if (danger) Color(0xFFFF9AA8) else if (active) MaterialTheme.colorScheme.primary else Color.White, modifier = Modifier.size(25.dp))
   }
-  Text(label, color = Color.LightGray, fontSize = 11.sp)
+  Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
  }
 }
 
@@ -566,7 +583,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
    }
    OutlinedTextField(value = imagePromptInstruction, onValueChange = { imagePromptInstruction = it }, label = { Text("Custom image instruction") }, minLines = 2)
    OutlinedTextField(value = pollenKey, onValueChange = { pollenKey = it }, label = { Text("Pollinations API key (required)") }, singleLine = true)
-   Text("Pollinations currently requires an authorized key for new image generations; add your own key to enable uncached requests.", fontSize = 11.sp, color = Color.Gray)
+   Text("Pollinations currently requires an authorized key for new image generations; add your own key to enable uncached requests.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
    Divider()
    Text("AI language", fontWeight = FontWeight.SemiBold)
    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
