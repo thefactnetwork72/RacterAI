@@ -1,10 +1,10 @@
-name: Generate Ara 3D Bride and build APK
-# Regenerate the avatar and verify facial visemes before replacing the bundled model.
+name: Generate Ara 3D Homely Avatar and build APK
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/ara-character.yml"
+      - "character/ara-homely.json"
   workflow_dispatch:
 
 permissions:
@@ -20,9 +20,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Generate rigged Bride character
+      - name: Cache Ara 3D character data
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ara3d
+          key: ara3d-data-${{ runner.os }}-${{ hashFiles('character/ara-homely.json') }}
+          restore-keys: |
+            ara3d-data-${{ runner.os }}-
+      - name: Generate Ara homely casual character
         run: |
-          npx -y ara3d@latest export --preset "The Bride" --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
+          npx -y ara3d@latest export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
           MODEL="$(find build/ara-character -type f -name '*.glb' -print -quit)"
           test -n "$MODEL"
           node - "$MODEL" <<'NODE'
@@ -52,20 +59,23 @@ jobs:
           NODE
           mkdir -p app/src/main/assets
           cp "$MODEL" app/src/main/assets/ara.glb
-          rm -f app/src/main/assets/MARROW_CREDIT.txt
           cat > app/src/main/assets/ARA3D_CREDIT.txt <<'EOF'
           Character generated with Ara 3D Gen (https://ara3dgen.com/).
-          Ara 3D Gen source code is MIT-licensed; character data is based on MakeHuman CC0 assets.
-          Export: The Bride, rigged GLB, medium detail, idle/walk/run/emotes animations,
-          facial expression blend shapes and speech visemes.
+          Ara 3D Gen code is MIT-licensed; character data is based on CC0 MakeHuman assets.
+          Ara homely casual look: female T-shirt and jeans, long dark hair, light complexion.
+          Rigged GLB with idle/walk/run/emotes animations, facial expression blend shapes and speech visemes.
           EOF
-      - name: Commit verified replacement model
+      - name: Commit generated avatar
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/assets/ara.glb app/src/main/assets/ARA3D_CREDIT.txt app/src/main/assets/MARROW_CREDIT.txt
-          git commit -m "Replace Elena with Ara 3D Bride avatar"
-          git push
+          git add app/src/main/assets/ara.glb app/src/main/assets/ARA3D_CREDIT.txt
+          if git diff --cached --quiet; then
+            echo "Generated avatar is unchanged."
+          else
+            git commit -m "Generate Ara homely casual 3D avatar"
+            git push
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
