@@ -283,7 +283,14 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF30394B)), contentAlignment = Alignment.Center) {
-        Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+        if (photoUri != null) {
+         AndroidView(factory = { ctx -> android.widget.ImageView(ctx).apply {
+          scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+          setImageURI(Uri.parse(photoUri))
+         } }, update = { it.setImageURI(Uri.parse(photoUri)) }, modifier = Modifier.fillMaxSize())
+        } else {
+         Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+        }
        }
        Spacer(Modifier.width(10.dp))
        Column {
@@ -553,7 +560,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
     Switch(checked = imageEnabled, onCheckedChange = onImageEnabled)
    }
    OutlinedTextField(value = imagePromptInstruction, onValueChange = { imagePromptInstruction = it }, label = { Text("Custom image instruction") }, minLines = 2)
-   OutlinedTextField(value = pollenKey, onValueChange = { pollenKey = it }, label = { Text("Pollinations API key (optional)") }, singleLine = true)
+   OutlinedTextField(value = pollenKey, onValueChange = { pollenKey = it }, label = { Text("Pollinations API key (required)") }, singleLine = true)
    Text("Pollinations currently requires an authorized key for new image generations; add your own key to enable uncached requests.", fontSize = 11.sp, color = Color.Gray)
    Divider()
    Text("AI language", fontWeight = FontWeight.SemiBold)
