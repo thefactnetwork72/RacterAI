@@ -26,6 +26,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,14 +157,15 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var language by remember { mutableStateOf(prefs.getString("language", "Hinglish") ?: "Hinglish") }
  var showSettings by remember { mutableStateOf(false) }
  var showProfile by remember { mutableStateOf(false) }
+ var videoMode by remember { mutableStateOf(false) }
  var micOn by remember { mutableStateOf(false) }
  var speakerOn by remember { mutableStateOf(true) }
  var input by remember { mutableStateOf("") }
- var reply by remember { mutableStateOf("Hi! Main Ara hoon. Aaj tumhara din kaisa raha?") }
  var busy by remember { mutableStateOf(false) }
  var avatarActivity by remember { mutableStateOf("idle") }
- var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+ var chat by remember { mutableStateOf(listOf<Pair<String, String>>("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?")) }
  val scope = rememberCoroutineScope()
+ val listState = rememberLazyListState()
  val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
   uri?.let { photoUri = it.toString(); prefs.edit().putString("photo_uri", photoUri).apply() }
  }
@@ -171,65 +175,147 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  LaunchedEffect(Unit) {
   while (true) {
    val words = MainActivity.pendingVoiceText
-   if (!words.isNullOrBlank()) { MainActivity.pendingVoiceText = null; input = words; micOn = false; avatarActivity = "thinking" }
+   if (!words.isNullOrBlank()) {
+    MainActivity.pendingVoiceText = null
+    chat = chat + ("You" to words)
+    input = words
+    micOn = false
+    avatarActivity = "thinking"
+   }
    delay(250)
+  }
+ }
+ LaunchedEffect(chat.size) {
+  if (chat.isNotEmpty()) listState.animateScrollToItem(chat.lastIndex)
+ }
+ fun sendMessage(raw: String) {
+  val message = raw.trim()
+  if (message.isEmpty() || busy) return
+  input = ""
+  chat = chat + (name to message)
+  busy = true
+  avatarActivity = "thinking"
+  scope.launch {
+   val answer = askCohere(apiKey, personality, language, message)
+   chat = chat + ("Ara" to answer)
+   if (speakerOn) {
+    avatarActivity = "speaking"
+    onSpeak(answer)
+   } else avatarActivity = "idle"
+   busy = false
+   if (speakerOn) {
+    delay((answer.length * 55L).coerceIn(1800L, 12000L))
+    avatarActivity = "idle"
+   }
   }
  }
  MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
   Box(Modifier.fillMaxSize().background(Night)) {
-   FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
-   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = .34f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { showProfile = true }) }) {
-      Box(Modifier.size(42.dp).clip(CircleShape).background(Panel), contentAlignment = Alignment.Center) {
-       Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+   if (videoMode) {
+    FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = .42f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(onClick = { videoMode = false; onStop(); micOn = false; avatarActivity = "idle" }) {
+       Icon(Icons.Default.ArrowBack, "Back to chat", tint = Color.White)
       }
-      Spacer(Modifier.width(10.dp))
-      Column { Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("AI companion", color = Color.LightGray, fontSize = 11.sp) }
+      Column(Modifier.weight(1f)) {
+       Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+       Text(if (busy) "Thinking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = Color.LightGray, fontSize = 11.sp)
+      }
+      IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = Color.White) }
      }
-     IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = Color.White) }
-    }
-    Spacer(Modifier.weight(1f))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .36f)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-     Text("ARA  •  LIVE", color = Color(0xFFD8CCFF), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-     Spacer(Modifier.height(5.dp))
-     Text(reply, color = Color(0xFFE7EAF0), fontSize = 14.sp)
-    }
-    Spacer(Modifier.height(10.dp))
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-     BasicTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-      textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-      decorationBox = { inner -> Box { if (input.isEmpty()) Text("Talk to Ara…", color = Color.Gray); inner() } })
-     IconButton(enabled = !busy, onClick = {
-      val message = input.trim()
-      if (message.isNotEmpty()) {
-       input = ""; busy = true; avatarActivity = "thinking"
-       scope.launch {
-        val answer = askCohere(apiKey, personality, language, message)
-        reply = answer; chat = chat + ("You" to message) + ("Ara" to answer)
-        if (speakerOn) { avatarActivity = "speaking"; onSpeak(answer) } else avatarActivity = "idle"
-        busy = false
-        if (speakerOn) { delay((answer.length * 55L).coerceIn(1800L, 12000L)); avatarActivity = "idle" }
+     Spacer(Modifier.weight(1f))
+     if (chat.isNotEmpty()) {
+      val lastReply = chat.lastOrNull { it.first == "Ara" }?.second ?: ""
+      if (lastReply.isNotBlank()) {
+       Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .40f)).padding(14.dp)) {
+        Text("ARA  •  LIVE", color = Color(0xFFD8CCFF), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
+        Text(lastReply, color = Color(0xFFE7EAF0), fontSize = 14.sp)
        }
       }
-     }) { Icon(Icons.Default.Send, "Send", tint = Accent) }
+     }
+     Spacer(Modifier.height(14.dp))
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+      ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn) {
+       micOn = !micOn
+       if (micOn) { avatarActivity = "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) }
+       else { avatarActivity = "idle"; onStop() }
+      }
+      ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
+       speakerOn = !speakerOn
+       if (!speakerOn) { onStop(); avatarActivity = "idle" }
+      }
+      ControlButton(Icons.Default.CallEnd, "End call", false, true) {
+       onStop(); micOn = false; avatarActivity = "idle"; videoMode = false
+      }
+     }
     }
-    Spacer(Modifier.height(12.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-     ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn) {
-      micOn = !micOn
-      if (micOn) { avatarActivity = "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) } else { avatarActivity = "idle"; onStop() }
+   } else {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onDoubleTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
+       Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF30394B)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+       }
+       Spacer(Modifier.width(10.dp))
+       Column {
+        Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Chat mode", color = Color.LightGray, fontSize = 11.sp)
+       }
+      }
+      IconButton(onClick = { videoMode = true; avatarActivity = "idle" }) {
+       Icon(Icons.Default.Videocam, "Video mode", tint = Accent, modifier = Modifier.size(26.dp))
+      }
+      IconButton(onClick = { showSettings = true }) {
+       Icon(Icons.Default.Settings, "Configuration", tint = Color.White)
+      }
      }
-     ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
-      speakerOn = !speakerOn; if (!speakerOn) { onStop(); avatarActivity = "idle" }
+     Spacer(Modifier.height(12.dp))
+     LazyColumn(
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      state = listState,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+      contentPadding = PaddingValues(vertical = 8.dp)
+     ) {
+      items(chat) { message ->
+       val fromAra = message.first == "Ara"
+       Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromAra) Arrangement.Start else Arrangement.End) {
+        Column(Modifier.widthIn(max = 300.dp).clip(
+         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromAra) 5.dp else 18.dp, bottomEnd = if (fromAra) 18.dp else 5.dp)
+        ).background(if (fromAra) Panel else Color(0xFF39304F)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+         Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) Accent else Color(0xFFD8CCFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+         Spacer(Modifier.height(4.dp))
+         Text(message.second, color = Color.White, fontSize = 15.sp)
+        }
+       }
+      }
+      if (busy) item {
+       Text("Ara is typing…", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+      }
      }
-     ControlButton(Icons.Default.CallEnd, "End call", false, true) { onStop(); micOn = false; input = ""; avatarActivity = "idle" }
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(onClick = { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
+       Icon(Icons.Default.Mic, "Voice input", tint = Accent)
+      }
+      BasicTextField(
+       value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+       textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+       cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+       decorationBox = { inner -> Box { if (input.isEmpty()) Text("Message Ara…", color = Color.Gray); inner() } }
+      )
+      IconButton(enabled = !busy, onClick = { sendMessage(input) }) {
+       Icon(Icons.Default.Send, "Send", tint = Accent)
+      }
+     }
+     Spacer(Modifier.height(4.dp))
     }
    }
    if (showSettings) SettingsDialog(apiKey, { apiKey = it; prefs.edit().putString("cohere_key", it).apply() },
     personality, { personality = it; prefs.edit().putString("personality", it).apply() },
     language, { language = it; prefs.edit().putString("language", it).apply() },
-    { chat = emptyList(); reply = "New chat started. Batao, kya baat karein?" }, { showSettings = false })
+    { chat = listOf("Ara" to "New chat started. Batao, kya baat karein?"); onStop(); avatarActivity = "idle" },
+    { showSettings = false })
    if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, title = { Text("Edit profile") },
     text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
      OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Your name") })
