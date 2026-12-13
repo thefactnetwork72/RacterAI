@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.android.filament.Filament
+import com.google.android.filament.LightManager
+import com.google.android.filament.Skybox
+import com.google.android.filament.EntityManager
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.Dispatchers
@@ -346,6 +349,27 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    val surface = android.view.SurfaceView(ctx)
    try {
     val viewer = ModelViewer(surface)
+    // Brighter studio-style lighting so Ara's face and skin are clearly visible.
+    val engine = viewer.engine
+    val keyLight = EntityManager.get().create()
+    LightManager.Builder(LightManager.Type.DIRECTIONAL)
+     .color(1.0f, 0.94f, 0.86f)
+     .intensity(95000.0f)
+     .direction(0.0f, -0.25f, -1.0f)
+     .castShadows(true)
+     .build(engine, keyLight)
+    viewer.scene.addEntity(keyLight)
+    val fillLight = EntityManager.get().create()
+    LightManager.Builder(LightManager.Type.DIRECTIONAL)
+     .color(0.78f, 0.86f, 1.0f)
+     .intensity(42000.0f)
+     .direction(0.65f, -0.15f, -1.0f)
+     .castShadows(false)
+     .build(engine, fillLight)
+    viewer.scene.addEntity(fillLight)
+    viewer.scene.skybox = Skybox.Builder()
+     .color(0.16f, 0.18f, 0.23f, 1.0f)
+     .build(engine)
     var animationEpochNanos = 0L
     var lastActivity = currentActivity
     try {
