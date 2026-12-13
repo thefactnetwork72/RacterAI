@@ -319,7 +319,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Icon(Icons.Default.Videocam, "Video mode", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
       }
       IconButton(onClick = { showSettings = true }) {
-       Icon(Icons.Default.Settings, "Configuration", tint = Color.White)
+       Icon(Icons.Default.Settings, "Configuration", tint = primaryText)
       }
      }
      Spacer(Modifier.height(12.dp))
@@ -375,7 +375,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     pollinationsKey, { pollinationsKey = it; prefs.edit().putString("pollinations_key", it).apply() },
     { chat = listOf("Ara" to "New chat started. Batao, kya baat karein?"); onStop(); avatarActivity = "idle" },
     { showSettings = false })
-   if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, title = { Text("Edit profile") },
+   if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, colors = AlertDialogDefaults.colors(containerColor = panelBg, titleContentColor = primaryText, textContentColor = primaryText), title = { Text("Edit profile", color = primaryText) },
     text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
      OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Your name") })
      TextButton(onClick = { imagePicker.launch("image/*") }) { Text(if (photoUri == null) "Choose profile photo" else "Change profile photo") }
@@ -564,11 +564,11 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
  var persona by remember(personality) { mutableStateOf(personality) }
  var imagePromptInstruction by remember(imageInstruction) { mutableStateOf(imageInstruction) }
  var pollenKey by remember(pollinationsKey) { mutableStateOf(pollinationsKey) }
- AlertDialog(onDismissRequest = onDismiss, title = { Text("Ara configuration") },
+ AlertDialog(onDismissRequest = onDismiss, colors = AlertDialogDefaults.colors(containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, textContentColor = MaterialTheme.colorScheme.onSurface), title = { Text("Ara configuration", color = MaterialTheme.colorScheme.onSurface) },
   text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Cohere API key") }, singleLine = true)
    OutlinedTextField(value = persona, onValueChange = { persona = it }, label = { Text("Custom AI personality") }, minLines = 3)
-   Text("Theme", fontWeight = FontWeight.SemiBold)
+   Text("Theme", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     FilterChip(selected = darkTheme, onClick = { onTheme(true) }, label = { Text("Dark") })
     FilterChip(selected = !darkTheme, onClick = { onTheme(false) }, label = { Text("Light") })
@@ -576,8 +576,8 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
    Divider()
    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
     Column(Modifier.weight(1f)) {
-     Text("Image generation", fontWeight = FontWeight.SemiBold)
-     Text("Generate images from chat context", fontSize = 12.sp, color = Color.Gray)
+     Text("Image generation", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+     Text("Generate images from chat context", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Switch(checked = imageEnabled, onCheckedChange = onImageEnabled)
    }
@@ -585,7 +585,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
    OutlinedTextField(value = pollenKey, onValueChange = { pollenKey = it }, label = { Text("Pollinations API key (required)") }, singleLine = true)
    Text("Pollinations currently requires an authorized key for new image generations; add your own key to enable uncached requests.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
    Divider()
-   Text("AI language", fontWeight = FontWeight.SemiBold)
+   Text("AI language", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     listOf("Hindi", "Hinglish", "English").forEach { choice -> FilterChip(selected = language == choice, onClick = { onLanguage(choice) }, label = { Text(choice) }) }
    }
