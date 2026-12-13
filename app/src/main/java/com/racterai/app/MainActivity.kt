@@ -241,7 +241,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    background = pageBg, onBackground = primaryText,
    surface = panelBg, onSurface = primaryText,
    surfaceVariant = Color(0xFF283142), onSurfaceVariant = secondaryText,
-   outline = Color(0xFF596273)
+   secondary = Color(0xFFB8A2FF), onSecondary = Color(0xFF21163D),
+   tertiary = Color(0xFF8CC9D8), onTertiary = Color(0xFF10232A),
+   error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+   outline = Color(0xFF596273), outlineVariant = Color(0xFF394354),
+   inverseSurface = Color(0xFFE2E2EA), inverseOnSurface = Color(0xFF292A32), inversePrimary = Color(0xFF6650A4)
   )
  } else {
   lightColorScheme(
@@ -249,7 +253,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    background = pageBg, onBackground = primaryText,
    surface = panelBg, onSurface = primaryText,
    surfaceVariant = Color(0xFFECE8F4), onSurfaceVariant = secondaryText,
-   outline = Color(0xFF77717F)
+   secondary = Color(0xFF62518A), onSecondary = Color.White,
+   tertiary = Color(0xFF356875), onTertiary = Color.White,
+   error = Color(0xFFBA1A1A), onError = Color.White,
+   outline = Color(0xFF77717F), outlineVariant = Color(0xFFD0C9D8),
+   inverseSurface = Color(0xFF303036), inverseOnSurface = Color(0xFFF2F0F7), inversePrimary = Color(0xFFD0BCFF)
   )
  }
  MaterialTheme(colorScheme = appColorScheme) {
@@ -257,13 +265,13 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    if (videoMode) {
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = .42f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg.copy(alpha = .94f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { videoMode = false; onStop(); micOn = false; avatarActivity = "idle" }) {
        Icon(Icons.Default.ArrowBack, "Back to chat", tint = Color.White)
       }
       Column(Modifier.weight(1f)) {
-       Text("Ara", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-       Text(if (busy) "Thinking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = Color.LightGray, fontSize = 11.sp)
+       Text("Ara", color = primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+       Text(if (busy) "Thinking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = secondaryText, fontSize = 11.sp)
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
@@ -271,10 +279,10 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      if (chat.isNotEmpty()) {
       val lastReply = chat.lastOrNull { it.first == "Ara" }?.second ?: ""
       if (lastReply.isNotBlank()) {
-       Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .40f)).padding(14.dp)) {
-        Text("ARA  •  LIVE", color = Color(0xFFD8CCFF), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+       Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(panelBg.copy(alpha = .92f)).padding(14.dp)) {
+        Text("ARA  •  LIVE", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(5.dp))
-        Text(lastReply, color = Color(0xFFE7EAF0), fontSize = 14.sp)
+        Text(lastReply, color = primaryText, fontSize = 14.sp)
        }
       }
      }
@@ -298,14 +306,14 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
-       Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF30394B)), contentAlignment = Alignment.Center) {
+       Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         if (photoUri != null) {
          AndroidView(factory = { ctx -> android.widget.ImageView(ctx).apply {
           scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
           setImageURI(Uri.parse(photoUri))
          } }, update = { it.setImageURI(Uri.parse(photoUri)) }, modifier = Modifier.fillMaxSize())
         } else {
-         Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+         Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(25.dp))
         }
        }
        Spacer(Modifier.width(10.dp))
@@ -373,7 +381,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     imageInstruction, { imageInstruction = it; prefs.edit().putString("image_instruction", it).apply() },
     { chat = listOf("Ara" to "New chat started. Batao, kya baat karein?"); onStop(); avatarActivity = "idle" },
     { showSettings = false })
-   if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, colors = AlertDialogDefaults.colors(containerColor = panelBg, titleContentColor = primaryText, textContentColor = primaryText), title = { Text("Edit profile", color = primaryText) },
+   if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, containerColor = panelBg, titleContentColor = primaryText, textContentColor = primaryText, title = { Text("Edit profile", color = primaryText) },
     text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
      OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Your name") })
      TextButton(onClick = { imagePicker.launch("image/*") }) { Text(if (photoUri == null) "Choose profile photo" else "Change profile photo") }
@@ -456,8 +464,8 @@ private suspend fun generatePollinationsImage(prompt: String, cacheDir: java.io.
 @Composable
 private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, danger: Boolean = false, onClick: () -> Unit) {
  Column(horizontalAlignment = Alignment.CenterHorizontally) {
-  IconButton(onClick = onClick, modifier = Modifier.size(58.dp).clip(CircleShape).background(if (danger) Color(0xFF642D3A).copy(alpha = .75f) else Color.White.copy(alpha = .10f))) {
-   Icon(icon, label, tint = if (danger) Color(0xFFFF9AA8) else if (active) MaterialTheme.colorScheme.primary else Color.White, modifier = Modifier.size(25.dp))
+  IconButton(onClick = onClick, modifier = Modifier.size(58.dp).clip(CircleShape).background(if (danger) MaterialTheme.colorScheme.errorContainer.copy(alpha = .92f) else MaterialTheme.colorScheme.surface.copy(alpha = .90f))) {
+   Icon(icon, label, tint = if (danger) MaterialTheme.colorScheme.onErrorContainer else if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(25.dp))
   }
   Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
  }
@@ -574,7 +582,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
  var key by remember(apiKey) { mutableStateOf(apiKey) }
  var persona by remember(personality) { mutableStateOf(personality) }
  var imagePromptInstruction by remember(imageInstruction) { mutableStateOf(imageInstruction) }
- AlertDialog(onDismissRequest = onDismiss, colors = AlertDialogDefaults.colors(containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, textContentColor = MaterialTheme.colorScheme.onSurface), title = { Text("Ara configuration", color = MaterialTheme.colorScheme.onSurface) },
+ AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, textContentColor = MaterialTheme.colorScheme.onSurface, title = { Text("Ara configuration", color = MaterialTheme.colorScheme.onSurface) },
   text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Cohere API key") }, singleLine = true)
    OutlinedTextField(value = persona, onValueChange = { persona = it }, label = { Text("Custom AI personality") }, minLines = 3)
