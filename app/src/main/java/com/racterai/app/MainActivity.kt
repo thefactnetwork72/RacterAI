@@ -311,7 +311,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        }
        Spacer(Modifier.width(10.dp))
        Column {
-        Text("Ara", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(name.ifBlank { "You" }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text("Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
