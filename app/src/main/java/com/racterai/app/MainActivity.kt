@@ -129,6 +129,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var input by remember { mutableStateOf("") }
  var reply by remember { mutableStateOf("Hi! Main Ara hoon. Aaj tumhara din kaisa raha?") }
  var busy by remember { mutableStateOf(false) }
+ var avatarActivity by remember { mutableStateOf("idle") }
  var chat by remember { mutableStateOf(listOf<Pair<String, String>>()) }
  val scope = rememberCoroutineScope()
  val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -140,12 +141,13 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  LaunchedEffect(Unit) {
   while (true) {
    val words = MainActivity.pendingVoiceText
-   if (!words.isNullOrBlank()) { MainActivity.pendingVoiceText = null; input = words; micOn = false }
+   if (!words.isNullOrBlank()) { MainActivity.pendingVoiceText = null; input = words; micOn = false; avatarActivity = "thinking" }
    delay(250)
   }
  }
  MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
   Box(Modifier.fillMaxSize().background(Night)) {
+   FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = .34f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { showProfile = true }) }) {
@@ -171,12 +173,13 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      IconButton(enabled = !busy, onClick = {
       val message = input.trim()
       if (message.isNotEmpty()) {
-       input = ""; busy = true
+       input = ""; busy = true; avatarActivity = "thinking"
        scope.launch {
         val answer = askCohere(apiKey, personality, language, message)
         reply = answer; chat = chat + ("You" to message) + ("Ara" to answer)
-        if (speakerOn) onSpeak(answer)
+        if (speakerOn) { avatarActivity = "speaking"; onSpeak(answer) } else avatarActivity = "idle"
         busy = false
+        if (speakerOn) { delay((answer.length * 55L).coerceIn(1800L, 12000L)); avatarActivity = "idle" }
        }
       }
      }) { Icon(Icons.Default.Send, "Send", tint = Accent) }
@@ -185,12 +188,12 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
      ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn) {
       micOn = !micOn
-      if (micOn) permission.launch(Manifest.permission.RECORD_AUDIO) else onStop()
+      if (micOn) { avatarActivity = "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) } else { avatarActivity = "idle"; onStop() }
      }
      ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
-      speakerOn = !speakerOn; if (!speakerOn) onStop()
+      speakerOn = !speakerOn; if (!speakerOn) { onStop(); avatarActivity = "idle" }
      }
-     ControlButton(Icons.Default.CallEnd, "End call", false, true) { onStop(); micOn = false; input = "" }
+     ControlButton(Icons.Default.CallEnd, "End call", false, true) { onStop(); micOn = false; input = ""; avatarActivity = "idle" }
     }
    }
    if (showSettings) SettingsDialog(apiKey, { apiKey = it; prefs.edit().putString("cohere_key", it).apply() },
@@ -219,13 +222,17 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun FilamentAvatar(modifier: Modifier = Modifier) {
+private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
  var modelLoaded by remember { mutableStateOf(false) }
- Box(Modifier.fillMaxSize()) {
+ val currentActivity by rememberUpdatedState(activity)
+ Box(modifier.fillMaxSize()) {
   AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
    val surface = android.view.SurfaceView(ctx)
    try {
     val viewer = ModelViewer(surface)
+    viewer.autoPlayAnimations = false
+    var animationEpochNanos = 0L
+    var lastActivity = currentActivity
     try {
      ctx.assets.open("ara.glb").use { stream -> viewer.loadModelGlb(ByteBuffer.wrap(stream.readBytes())); modelLoaded = true }
     } catch (_: Exception) { modelLoaded = false }
@@ -234,6 +241,17 @@ private fun FilamentAvatar(modifier: Modifier = Modifier) {
      override fun doFrame(frameTimeNanos: Long) {
       if (!surface.isAttachedToWindow) return
       try {
+       val animator = viewer.animator
+       if (animator != null && animator.animationCount > 0) {
+        if (lastActivity != currentActivity || animationEpochNanos == 0L) {
+         lastActivity = currentActivity
+         animationEpochNanos = frameTimeNanos
+        }
+        val duration = animator.getAnimationDuration(0).coerceAtLeast(0.05f)
+        val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f) % duration
+        animator.applyAnimation(0, elapsed)
+        animator.updateBoneMatrices()
+       }
        viewer.render(frameTimeNanos)
        choreographer.postFrameCallback(this)
       } catch (_: Throwable) {
