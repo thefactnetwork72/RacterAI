@@ -194,7 +194,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   busy = true
   avatarActivity = "thinking"
   scope.launch {
-   val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make)\\\\s+(an?\\\\s+)?(image|picture|photo|illustration)", RegexOption.IGNORE_CASE).containsMatchIn(message)
+   val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make|banao)\\s+(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra)", RegexOption.IGNORE_CASE).containsMatchIn(message)
    if (wantsImage) {
     val transcript = (chat.takeLast(8).map { it.first + ": " + it.second } + (name + ": " + message)).joinToString("\\n")
     val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
