@@ -1,4 +1,5 @@
 name: Generate Ara 3D Bride and build APK
+# Regenerate the avatar and verify facial visemes before replacing the bundled model.
 on:
   push:
     branches: [main]
