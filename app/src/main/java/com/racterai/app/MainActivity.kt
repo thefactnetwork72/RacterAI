@@ -172,19 +172,6 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
   if (granted) onListen() else Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
  }
- LaunchedEffect(Unit) {
-  while (true) {
-   val words = MainActivity.pendingVoiceText
-   if (!words.isNullOrBlank()) {
-    MainActivity.pendingVoiceText = null
-    chat = chat + ("You" to words)
-    input = words
-    micOn = false
-    avatarActivity = "thinking"
-   }
-   delay(250)
-  }
- }
  LaunchedEffect(chat.size) {
   if (chat.isNotEmpty()) listState.animateScrollToItem(chat.lastIndex)
  }
@@ -207,6 +194,18 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     delay((answer.length * 55L).coerceIn(1800L, 12000L))
     avatarActivity = "idle"
    }
+  }
+ }
+
+ LaunchedEffect(Unit) {
+  while (true) {
+   val words = MainActivity.pendingVoiceText
+   if (!words.isNullOrBlank()) {
+    MainActivity.pendingVoiceText = null
+    micOn = false
+    sendMessage(words)
+   }
+   delay(250)
   }
  }
  MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
