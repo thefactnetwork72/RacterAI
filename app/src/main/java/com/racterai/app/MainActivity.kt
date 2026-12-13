@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
  }
  private fun speak(text: String) {
+  val selectedLanguage = getSharedPreferences("ara_settings", 0).getString("language", "Hinglish") ?: "Hinglish"
+  val locale = if (selectedLanguage == "English") Locale("en", "IN") else Locale("hi", "IN")
+  val languageResult = tts?.setLanguage(locale)
+  if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.getDefault())
   if (!speechReady) { queuedSpeech = text; return }
   val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH,
    Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }, "ara_reply")
@@ -108,7 +112,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
   }
  }
- private fun stopVoice() { recognizer?.cancel(); tts?.stop() }
+ private fun stopVoice() { recognizer?.cancel(); tts?.stop(); pendingVoiceText = null; pendingVoiceError = null }
  private fun startListening() {
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
@@ -117,6 +121,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    Toast.makeText(this, "Speech recognition is not available", Toast.LENGTH_LONG).show(); return
   }
   recognizer?.destroy()
+  pendingVoiceError = null
   recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
    sr.setRecognitionListener(object : RecognitionListener {
     override fun onReadyForSpeech(params: Bundle?) {}
@@ -124,9 +129,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onError(error: Int) {}
+    override fun onError(error: Int) { pendingVoiceError = "Voice recognition failed (error $error). Please try again." }
     override fun onResults(results: Bundle?) {
      pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+     if (pendingVoiceText.isNullOrBlank()) pendingVoiceError = "Kuch sunai nahi diya. Dobara bolkar dekhein."
     }
     override fun onPartialResults(partialResults: Bundle?) {}
     override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -146,6 +152,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    Utils.init()
   }
   @Volatile var pendingVoiceText: String? = null
+  @Volatile var pendingVoiceError: String? = null
  }
 }
 
@@ -176,11 +183,17 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var chat by remember { mutableStateOf(listOf<Pair<String, String>>("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?")) }
  val scope = rememberCoroutineScope()
  val listState = rememberLazyListState()
- val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-  uri?.let { photoUri = it.toString(); prefs.edit().putString("photo_uri", photoUri).apply() }
+ val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+  uri?.let {
+   try { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+   photoUri = it.toString(); prefs.edit().putString("photo_uri", photoUri).apply()
+  }
  }
  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-  if (granted) onListen() else Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
+  if (granted) onListen() else {
+   micOn = false; avatarActivity = "idle"
+   Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
+  }
  }
  LaunchedEffect(chat.size) {
   if (chat.isNotEmpty()) listState.animateScrollToItem(chat.lastIndex)
@@ -193,9 +206,9 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   busy = true
   avatarActivity = "thinking"
   scope.launch {
-   val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make|banao)\\s+(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra)", RegexOption.IGNORE_CASE).containsMatchIn(message)
+   val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make|banao|बनाओ|बना दो|तस्वीर|चित्र)\\s*(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra|तस्वीर|चित्र)?|(?:image|picture|photo|tasveer|तस्वीर|चित्र)\\s*(banao|बनाओ|बना दो)", RegexOption.IGNORE_CASE).containsMatchIn(message)
    if (wantsImage) {
-    val transcript = chat.takeLast(8).joinToString("\\n") { it.first + ": " + it.second }
+    val transcript = chat.takeLast(8).joinToString("\n") { it.first + ": " + it.second }
     val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
     val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
     if (imagePath != null) {
@@ -209,7 +222,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     avatarActivity = "idle"
     busy = false
    } else {
-    val answer = askCohere(apiKey, personality, language, message)
+    val history = chat.takeLast(12)
+    val answer = askCohere(apiKey, personality, language, history)
     chat = chat + ("Ara" to answer)
     if (speakerOn) {
      avatarActivity = "speaking"
@@ -226,6 +240,12 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
 
  LaunchedEffect(Unit) {
   while (true) {
+   val voiceError = MainActivity.pendingVoiceError
+   if (!voiceError.isNullOrBlank()) {
+    MainActivity.pendingVoiceError = null
+    micOn = false; avatarActivity = "idle"
+    Toast.makeText(context, voiceError, Toast.LENGTH_LONG).show()
+   }
    val words = MainActivity.pendingVoiceText
    if (!words.isNullOrBlank()) {
     MainActivity.pendingVoiceText = null
@@ -267,7 +287,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg.copy(alpha = .94f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { videoMode = false; onStop(); micOn = false; avatarActivity = "idle" }) {
-       Icon(Icons.Default.ArrowBack, "Back to chat", tint = Color.White)
+       Icon(Icons.Default.ArrowBack, "Back to chat", tint = MaterialTheme.colorScheme.onSurface)
       }
       Column(Modifier.weight(1f)) {
        Text("Ara", color = primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -384,7 +404,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, containerColor = panelBg, titleContentColor = primaryText, textContentColor = primaryText, title = { Text("Edit profile", color = primaryText) },
     text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
      OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Your name") })
-     TextButton(onClick = { imagePicker.launch("image/*") }) { Text(if (photoUri == null) "Choose profile photo" else "Change profile photo") }
+     TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text(if (photoUri == null) "Choose profile photo" else "Change profile photo") }
     } },
     confirmButton = { TextButton(onClick = { prefs.edit().putString("display_name", name).apply(); showProfile = false }) { Text("Save") } },
     dismissButton = { TextButton(onClick = { showProfile = false }) { Text("Cancel") } })
@@ -611,7 +631,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
   dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
-private suspend fun askCohere(apiKey: String, personality: String, language: String, userText: String): String = withContext(Dispatchers.IO) {
+private suspend fun askCohere(apiKey: String, personality: String, language: String, history: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
  if (apiKey.isBlank()) return@withContext "Settings mein Cohere API key add karo, phir live chat shuru karenge."
  try {
   val connection = URL("https://api.cohere.com/v2/chat").openConnection() as HttpURLConnection
@@ -620,7 +640,9 @@ private suspend fun askCohere(apiKey: String, personality: String, language: Str
   connection.setRequestProperty("Content-Type", "application/json")
   val messages = JSONArray()
    .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "."))
-   .put(JSONObject().put("role", "user").put("content", userText))
+  history.forEach { (speaker, text) ->
+   messages.put(JSONObject().put("role", if (speaker == "Ara") "assistant" else "user").put("content", text))
+  }
   val body = JSONObject().put("model", "command-a-03-2025").put("messages", messages)
   connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
   val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
