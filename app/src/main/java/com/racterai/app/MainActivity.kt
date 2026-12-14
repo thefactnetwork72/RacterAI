@@ -214,11 +214,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
     if (imagePath != null) {
      chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
-     if (speakerOn) onSpeak("Image taiyar hai.")
+     if (videoMode && speakerOn) onSpeak("Image taiyar hai.")
     } else {
      val error = if (apiKey.isBlank()) "Image banane se pehle Settings mein Cohere API key add karo. Cohere image prompt taiyar karta hai." else "Image prompt ya free image generation fail ho gayi. Internet check karke dobara try karo."
      chat = chat + ("Ara" to error)
-     if (speakerOn) onSpeak(error)
+     if (videoMode && speakerOn) onSpeak(error)
     }
     avatarActivity = "idle"
     busy = false
@@ -226,12 +226,12 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     val history = chat.takeLast(12)
     val answer = askCohere(apiKey, personality, language, history)
     chat = chat + ("Ara" to answer)
-    if (speakerOn) {
+    if (videoMode && speakerOn) {
      avatarActivity = "speaking"
      onSpeak(answer)
     } else avatarActivity = "idle"
     busy = false
-    if (speakerOn) {
+    if (videoMode && speakerOn) {
      delay((answer.length * 55L).coerceIn(1800L, 12000L))
      avatarActivity = "idle"
     }
