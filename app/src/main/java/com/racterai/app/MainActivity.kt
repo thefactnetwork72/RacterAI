@@ -703,12 +703,12 @@ private data class FilamentEnvironmentHandle(
  val assetLoader: AssetLoader,
  val materialProvider: UbershaderProvider,
  val resourceLoader: ResourceLoader,
- val asset: FilamentAsset,
+ val assets: List<FilamentAsset>,
  val scene: com.google.android.filament.Scene
 ) {
  fun destroy() {
-  runCatching { scene.removeEntities(asset.entities) }
-  runCatching { assetLoader.destroyAsset(asset) }
+  assets.forEach { asset -> runCatching { scene.removeEntities(asset.entities) } }
+  assets.forEach { asset -> runCatching { assetLoader.destroyAsset(asset) } }
   runCatching { resourceLoader.destroy() }
   runCatching { assetLoader.destroy() }
   runCatching { materialProvider.destroyMaterials() }
@@ -717,6 +717,29 @@ private data class FilamentEnvironmentHandle(
 }
 
 private const val HOME_WORLD_MODEL_URL = "https://cdn.3dassets.dev/assets/29882/v1/model.glb"
+private const val BEACH_WORLD_MODEL_URL = "https://cdn.mint.gg/owned-artifacts/25ace83e0db508ed3a3ec8f46b3c01576e655fd66b7a996753c5b4173ffc3010"
+
+private suspend fun downloadBeachWorldModel(context: Context): ByteBuffer = withContext(Dispatchers.IO) {
+ val cachedModel = File(context.cacheDir, "racterai-low-poly-beach-scene.glb")
+ if (!cachedModel.exists() || cachedModel.length() < 1_000_000L) {
+  val connection = (URL(BEACH_WORLD_MODEL_URL).openConnection() as HttpURLConnection).apply {
+   requestMethod = "GET"
+   connectTimeout = 20000
+   readTimeout = 45000
+   instanceFollowRedirects = true
+   setRequestProperty("User-Agent", "RacterAI/1.0")
+  }
+  try {
+   if (connection.responseCode !in 200..299) throw IllegalStateException("Beach GLB download failed: HTTP ${connection.responseCode}")
+   connection.inputStream.use { input -> cachedModel.outputStream().use { output -> input.copyTo(output) } }
+  } finally { connection.disconnect() }
+ }
+ if (cachedModel.length() < 1_000_000L) {
+  cachedModel.delete()
+  throw IllegalStateException("Downloaded beach GLB is incomplete")
+ }
+ ByteBuffer.wrap(cachedModel.readBytes())
+}
 
 private suspend fun downloadHomeWorldModel(context: Context): ByteBuffer = withContext(Dispatchers.IO) {
  val cachedModel = File(context.cacheDir, "oracle-one-bedroom-flat.glb")
@@ -758,6 +781,11 @@ private fun homeActivityOffset(activity: String): FloatArray {
   "cleaning" -> floatArrayOf(1.25f, 0f, 0.45f)
   "laundry" -> floatArrayOf(-1.15f, 0f, 1.05f)
   "gardening" -> floatArrayOf(-3.0f, 0f, 0.15f)
+  "beach_walk" -> floatArrayOf(0f, 0f, -2.4f)
+  "beach_relaxing" -> floatArrayOf(2.2f, 0f, -2.1f)
+  "beach_volleyball" -> floatArrayOf(-2.2f, 0f, -2.0f)
+  "beach_picnic" -> floatArrayOf(1.5f, 0f, -3.0f)
+  "beach_sunset" -> floatArrayOf(-1.5f, 0f, -3.1f)
   "reading" -> floatArrayOf(1.55f, 0f, 0.75f)
   "relaxing" -> floatArrayOf(1.7f, 0f, 0.05f)
   else -> floatArrayOf(0f, 0f, 0f)
@@ -768,6 +796,7 @@ private fun isHomeActivity(activity: String): Boolean =
  activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT)) in setOf(
   "cooking", "making_tea", "serving", "washing_dishes", "cleaning",
   "laundry", "gardening", "reading", "relaxing", "setting_table",
+  "beach_walk", "beach_relaxing", "beach_volleyball", "beach_picnic", "beach_sunset",
   "teasing", "playful", "winking", "hair_flip", "dancing", "posing"
  )
 
@@ -918,6 +947,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
     var environmentJob: Job? = null
     var environmentHandle: FilamentEnvironmentHandle? = null
     var homeAvatarMotion: HomeAvatarMotion? = null
+    val environmentMotionRoots = mutableListOf<Pair<Int, FloatArray>>()
+    val environmentAssets = mutableListOf<FilamentAsset>()
     val environmentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // Register cleanup before ModelViewer installs its own detach listener, so the
     // environment's Filament resources are released while the shared Engine is alive.
@@ -951,9 +982,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       viewer.skyboxCubemap = skybox.cubemap
       Log.i("RacterAI", "Filament studio IBL and skybox loaded")
      } catch (environmentError: Throwable) {
-      // Keep the character view usable if an optional environment asset is unavailable.
-      Log.e("RacterAI", "Filament environment loading failed", environmentError)
+      Log.e("RacterAI", "Filament studio IBL loading failed", environmentError)
      }
+     // Explicit blue coastal sky prevents Filament's default white clear background
+     // from showing whenever the optional studio IBL assets are absent.
+     runCatching {
+      viewer.scene.skybox = com.google.android.filament.Skybox.Builder()
+       .color(floatArrayOf(0.34f, 0.68f, 0.91f, 1f)).build(viewer.engine)
+     }.onFailure { Log.e("RacterAI", "Coastal skybox creation failed", it) }
 
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
@@ -1080,8 +1116,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        )
        Log.i("RacterAI", "Home world bounds center=" + center.contentToString() + " halfExtent=" + halfExtent.contentToString() + " scale=" + worldScale)
        val transformManager = viewer.engine.transformManager
-       transformManager.setTransform(transformManager.getInstance(worldAsset.root), worldTransform)
+       val homeRootInstance = transformManager.getInstance(worldAsset.root)
+       transformManager.setTransform(homeRootInstance, worldTransform)
+       environmentMotionRoots.add(homeRootInstance to worldTransform.copyOf())
        viewer.scene.addEntities(worldAsset.entities)
+       environmentAssets.add(worldAsset)
         val propTerms = listOf(
          "cup" to "making_tea", "mug" to "making_tea", "kettle" to "making_tea",
          "plate" to "serving", "tray" to "serving", "bowl" to "cooking",
@@ -1101,8 +1140,37 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          }
         }
         Log.i("RacterAI", "Home interaction props discovered: ${homePropMotions.map { it.name }}")
-        environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, worldAsset, viewer.scene)
-       Log.i("RacterAI", "Oracle home world loaded: furnished kitchen, living/dining room, bedroom, bathroom and laundry")
+
+       // Download and import a CC0 beach GLB into the same Filament scene.
+       // It is scaled to a walkable game-world size and placed beside the home world.
+       try {
+        val beachBytes = downloadBeachWorldModel(ctx)
+        if (!surface.isAttachedToWindow) return@launch
+        val beachAsset = loader.createAsset(beachBytes)
+         ?: throw IllegalStateException("Filament could not parse the beach world GLB")
+        resources.loadResources(beachAsset)
+        beachAsset.releaseSourceData()
+        val beachBounds = beachAsset.boundingBox
+        val beachCenter = beachBounds.center
+        val beachHalf = beachBounds.halfExtent
+        val beachScale = 8.0f
+        val beachFloor = -0.5f
+        val beachTransform = floatArrayOf(
+         beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
+         -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
+         -18f - beachCenter[2] * beachScale, 1f
+        )
+        val beachRootInstance = transformManager.getInstance(beachAsset.root)
+        transformManager.setTransform(beachRootInstance, beachTransform)
+        environmentMotionRoots.add(beachRootInstance to beachTransform.copyOf())
+        viewer.scene.addEntities(beachAsset.entities)
+        environmentAssets.add(beachAsset)
+        Log.i("RacterAI", "CC0 beach GLB imported: ${beachBytes.remaining()} bytes; bounds=" + beachBounds.halfExtent.contentToString())
+       } catch (beachError: Throwable) {
+        Log.e("RacterAI", "Beach world import failed; home world remains available", beachError)
+       }
+       environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, environmentAssets.toList(), viewer.scene)
+       Log.i("RacterAI", "Home and beach worlds loaded into Filament scene")
       } catch (worldError: Throwable) {
        Log.e("RacterAI", "Oracle home world loading failed", worldError)
       }
@@ -1130,11 +1198,16 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          }
          val motion = homeAvatarMotion
          if (motion != null) {
-          val transform = motion.baseTransform.copyOf()
-          transform[12] += homeMotionCurrent[0]
-          transform[13] += homeMotionCurrent[1]
-          transform[14] += homeMotionCurrent[2]
-          viewer.engine.transformManager.setTransform(motion.rootInstance, transform)
+          // Keep Ara anchored at the viewport centre. Scroll every loaded world
+         // in the opposite direction so the environment moves around her.
+         viewer.engine.transformManager.setTransform(motion.rootInstance, motion.baseTransform)
+         environmentMotionRoots.forEach { (worldRoot, baseWorldTransform) ->
+          val worldTransform = baseWorldTransform.copyOf()
+          worldTransform[12] -= homeMotionCurrent[0]
+          worldTransform[13] -= homeMotionCurrent[1]
+          worldTransform[14] -= homeMotionCurrent[2]
+          viewer.engine.transformManager.setTransform(worldRoot, worldTransform)
+         }
          }
          if (travel >= 1f) homeMotionActive = false
         }
@@ -1263,16 +1336,11 @@ val animator = viewer.animator
         // Moving camera and look-at target by the exact same root offset makes
         // the apartment scroll naturally behind Ara, like a third-person game.
         cameraFollowLastNanos = frameTimeNanos
-        // Follow the avatar's actual root transform, not a particular room or
-        // activity waypoint. This keeps Ara framed if future activities move her
-        // into another room, outside the apartment, or vertically to another level.
-        val trackedRoot = homeAvatarMotion
-        if (trackedRoot != null) {
-         val rootTransform = viewer.engine.transformManager.getTransform(trackedRoot.rootInstance, FloatArray(16))
-         cameraFollowX = rootTransform[12] - trackedRoot.baseTransform[12]
-         cameraFollowY = rootTransform[13] - trackedRoot.baseTransform[13]
-         cameraFollowZ = rootTransform[14] - trackedRoot.baseTransform[14]
-        }
+        // The avatar stays at a fixed world-space anchor; only environment roots
+        // translate, so the camera never has to chase a moving character.
+        cameraFollowX = 0f
+        cameraFollowY = 0f
+        cameraFollowZ = 0f
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
