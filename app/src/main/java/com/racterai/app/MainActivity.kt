@@ -287,6 +287,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var videoMode by remember { mutableStateOf(false) }
  var worldMode by remember { mutableStateOf(false) }
  var selectedWorldRoom by remember { mutableStateOf("Living room") }
+ var worldActivity by remember { mutableStateOf("idle") }
  var voiceMode by remember { mutableStateOf(false) }
  var micOn by remember { mutableStateOf(false) }
  var micAudioState by remember { mutableStateOf("idle") }
@@ -327,7 +328,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    chat = chat + ("Ara" to answer)
    val behavior = deriveConversationBehavior(message, answer)
    if ((videoMode || voiceMode) && speakerOn) {
-    avatarActivity = "speaking_" + behavior.activity
+    avatarActivity = "speaking_" + if (worldActivity != "idle") worldActivity else behavior.activity
     onSpeak(answer)
     // Keep the conversational expression selected from both sides of the exchange.
     MainActivity.currentExpression = behavior.expression
@@ -384,7 +385,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // this is automatic and never asks the user to tap the mic again.
    if ((videoMode || voiceMode) && micOn && !busy && MainActivity.audioState == "idle" &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
-    avatarActivity = "listening"
+    avatarActivity = if (worldActivity != "idle") "speaking_" + worldActivity else "listening"
     onListen()
    }
    delay(250)
@@ -477,12 +478,38 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
      Spacer(Modifier.weight(1f))
-     Spacer(Modifier.height(14.dp))
+     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).background(panelBg.copy(alpha = .94f), RoundedCornerShape(18.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+       Text("ORACLE'S ACTIVITIES", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+       Text(if (worldActivity == "idle") "No activity" else worldActivity.replace("_", " ").replaceFirstChar { it.uppercase() }, color = secondaryText, fontSize = 10.sp)
+      }
+      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+       listOf("Living room", "Kitchen", "Dining room", "Bedroom", "Garden").forEach { room ->
+        FilterChip(selected = selectedWorldRoom == room, onClick = { selectedWorldRoom = room }, label = { Text(room, fontSize = 10.sp) })
+       }
+      }
+      val videoActivities = listOf(
+       Triple("Living room", "reading", "Read"), Triple("Living room", "relaxing", "Relax"), Triple("Living room", "cleaning", "Clean"),
+       Triple("Kitchen", "cooking", "Cook"), Triple("Kitchen", "making_tea", "Make tea"), Triple("Kitchen", "washing_dishes", "Wash dishes"),
+       Triple("Dining room", "serving", "Serve food"), Triple("Dining room", "setting_table", "Set table"),
+       Triple("Bedroom", "laundry", "Laundry"), Triple("Garden", "gardening", "Garden")
+      )
+      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+       videoActivities.filter { it.first == selectedWorldRoom }.forEach { activity ->
+        FilterChip(selected = worldActivity == activity.second, onClick = {
+         worldActivity = activity.second
+         avatarActivity = "speaking_" + activity.second
+        }, label = { Text(activity.third, fontSize = 11.sp) })
+       }
+       FilterChip(selected = worldActivity == "idle", onClick = { worldActivity = "idle"; avatarActivity = if (micOn) "listening" else "idle" }, label = { Text("Stop", fontSize = 11.sp) })
+      }
+     }
+     Spacer(Modifier.height(10.dp))
      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
       ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn, audioState = micAudioState) {
        micOn = !micOn
-       if (micOn) { avatarActivity = "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) }
-       else { avatarActivity = "idle"; onStop() }
+       if (micOn) { avatarActivity = if (worldActivity != "idle") "speaking_" + worldActivity else "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) }
+       else { avatarActivity = if (worldActivity != "idle") "speaking_" + worldActivity else "idle"; onStop() }
       }
       ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
        speakerOn = !speakerOn
