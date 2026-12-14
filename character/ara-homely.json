@@ -4,7 +4,7 @@
   "version": 1,
   "preset": "Oracle",
   "params": {
-    "name": "Gala Resort",
+    "name": "Oracle",
     "carry": "none",
     "expression": "neutral",
     "faceShapes": true,
