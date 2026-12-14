@@ -168,6 +168,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  }
  private fun stopVoice() { recognizer?.cancel(); tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
+  // A single recognizer session is restarted by the Video Mode loop after each reply.
+  if (MainActivity.audioState == "input" || MainActivity.audioState == "output") return
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
   }
@@ -186,7 +188,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onError(error: Int) { MainActivity.audioState = "error"; pendingVoiceError = "Voice recognition failed (error $error). Please try again." }
+    override fun onError(error: Int) {
+     MainActivity.audioState = "error"
+     // No toast/beep: recoverable recognizer timeouts are retried silently by the live-session loop.
+     pendingVoiceError = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Microphone permission is required." else null
+    }
     override fun onResults(results: Bundle?) {
      pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
      if (pendingVoiceText.isNullOrBlank()) { MainActivity.audioState = "error"; pendingVoiceError = "Kuch sunai nahi diya. Dobara bolkar dekhein." }
@@ -198,6 +204,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
    }
    sr.startListening(intent)
   }
@@ -314,17 +324,30 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val voiceError = MainActivity.pendingVoiceError
    if (!voiceError.isNullOrBlank()) {
     MainActivity.pendingVoiceError = null
-    micOn = false; avatarActivity = "idle"
+    micOn = false
+    avatarActivity = "idle"
     micAudioState = "error"
     Toast.makeText(context, voiceError, Toast.LENGTH_LONG).show()
-    delay(1600)
+   } else if (MainActivity.audioState == "error" && micOn && videoMode) {
+    // Brief visual error pulse, then silently resume listening.
+    delay(700)
     if (MainActivity.audioState == "error") MainActivity.audioState = "idle"
    }
    val words = MainActivity.pendingVoiceText
    if (!words.isNullOrBlank()) {
     MainActivity.pendingVoiceText = null
-    micOn = false
+    // Keep the live microphone session enabled. Listening resumes after Ara finishes speaking.
     sendMessage(words)
+   }
+   // ChatGPT-style turn-taking: listen continuously, pause during thinking/TTS, then listen again.
+   if (videoMode && micOn && !busy && speakerOn && MainActivity.audioState == "idle" &&
+       MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
+    avatarActivity = "listening"
+    onListen()
+   } else if (videoMode && micOn && !busy && !speakerOn && MainActivity.audioState == "idle" &&
+       MainActivity.pendingVoiceText.isNullOrBlank()) {
+    avatarActivity = "listening"
+    onListen()
    }
    delay(250)
   }
@@ -365,7 +388,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       }
       Column(Modifier.weight(1f)) {
        Text("Ara", color = primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-       Text(if (busy) "Thinking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = secondaryText, fontSize = 11.sp)
+       Text(if (busy) "Thinking…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = secondaryText, fontSize = 11.sp)
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
