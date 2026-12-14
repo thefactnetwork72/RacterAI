@@ -759,7 +759,8 @@ private fun homeActivityOffset(activity: String): FloatArray {
 private fun isHomeActivity(activity: String): Boolean =
  activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT)) in setOf(
   "cooking", "making_tea", "serving", "washing_dishes", "cleaning",
-  "laundry", "gardening", "reading", "relaxing", "setting_table"
+  "laundry", "gardening", "reading", "relaxing", "setting_table",
+  "teasing", "playful", "winking", "hair_flip", "dancing", "posing"
  )
 
 private data class FacialMorphHandle(val instance: Int, val weights: FloatArray)
@@ -796,12 +797,20 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
   listOf("reading a book", "reading my book", "let me read", "किताब पढ़", "पढ़ने बैठ").any { answer.contains(it) } -> "reading"
   listOf("setting the table", "laying the table", "arranging the table", "टेबल लगा", "टेबल सजा").any { answer.contains(it) } -> "setting_table"
   listOf("relaxing on the sofa", "sitting on the sofa", "taking a rest", "आराम कर", "सोफे पर बैठ").any { answer.contains(it) } -> "relaxing"
+  listOf("teasing you", "just teasing", "playful tease", "cheeky", "mischievous", "छेड़ रही", "छेड़ रहा", "छेड़छाड़", "शरारत कर").any { answer.contains(it) } -> "teasing"
+  listOf("being playful", "playful mood", "let's play", "lets play", "playing around", "having fun", "मस्ती कर", "मस्ती करने", "शरारती").any { answer.contains(it) } -> "playful"
+  listOf("winking", "wink at you", "आंख मार", "आँख मार").any { answer.contains(it) } -> "winking"
+  listOf("flipping my hair", "hair flip", "बाल झटक", "बालों को झटक").any { answer.contains(it) } -> "hair_flip"
+  listOf("dancing", "dance with", "नाच रही", "नाच रहा", "डांस").any { answer.contains(it) } -> "dancing"
+  listOf("posing", "strike a pose", "pose for", "पोज़").any { answer.contains(it) } -> "posing"
   else -> null
  }
  // Explicit domestic requests remain the next priority when Ara's reply has no action cue.
  val homelyActivity = when {
   listOf("stop that activity", "stop doing that", "stop cooking", "stop cleaning", "stop it", "come back", "bas karo", "ruk jao", "रुक जाओ", "बस करो", "अभी बंद करो", "काम बंद करो").any { user.contains(it) } -> "idle"
   answerActivity != null -> answerActivity
+  listOf("tease me", "tease me a little", "playfully tease", "be cheeky", "be mischievous", "flirt with me", "make me blush", "wink at me", "chhedo", "chhed chhad", "shararat karo", "thoda tang karo", "nakhre dikhao", "मुझे छेड़ो", "थोड़ा छेड़ो", "शरारत करो", "मस्ती करो", "आंख मारो", "आँख मारो", "नखरे दिखाओ").any { user.contains(it) } -> "teasing"
+  listOf("be playful", "act playful", "let's play", "lets play", "play around", "dance for me", "dance with me", "pose for me", "मस्ती करो", "खेलो मेरे साथ", "नाचो", "डांस करो", "पोज़ दो").any { user.contains(it) } -> "playful"
   listOf("cooking", "cook ", "cook for", "let's cook", "lets cook", "make dinner", "make breakfast", "make lunch", "help me cook", "prepare food", "making food", "khana banana", "khana banao", "khana bana do", "खाना बनाना", "खाना बना", "खाना पकाओ", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
   listOf("make tea", "make me tea", "make us tea", "prepare tea", "making tea", "tea please", "chai banana", "chai banao", "chai bana do", "tea banana", "coffee banana", "coffee banao", "चाय बनाना", "चाय बना", "चाय बना दो", "चाय पिला", "कॉफी बनाना", "कॉफी बना दो").any { user.contains(it) } -> "making_tea"
   listOf("serve food", "serving food", "serve dinner", "serve breakfast", "bring the food", "bring dinner", "food serve", "khana paroso", "khana laga do", "khana le aao", "खाना परोस", "खाना परोसना", "खाना लगा दो", "खाना ले आओ").any { user.contains(it) } -> "serving"
@@ -852,6 +861,7 @@ private fun applyFacialMorphs(
   w.fill(0f)
   when (expression) {
    "happy" -> { w[12] = 0.72f; w[4] = 0.18f; w[5] = 0.18f; w[8] = 0.12f }
+   "playful", "teasing" -> { w[12] = 0.86f; w[4] = 0.24f; w[5] = 0.24f; w[8] = 0.18f; w[6] = 0.08f }
    "sad" -> { w[13] = 0.62f; w[8] = 0.48f; w[6] = 0.12f; w[7] = 0.12f }
    "surprised" -> { w[2] = 0.68f; w[3] = 0.68f; w[8] = 0.72f; w[11] = 0.22f }
    "angry" -> { w[6] = 0.55f; w[7] = 0.55f; w[15] = 0.30f }
@@ -868,6 +878,12 @@ private fun applyFacialMorphs(
   }
   w[0] = blink
   w[1] = blink
+  // A brief one-eye wink gives teasing/playful replies a distinct expression.
+  if (expression == "playful" || expression == "teasing" ||
+      activityKey in setOf("teasing", "playful", "winking")) {
+   val winkPhase = (timeMs % 3200L).toFloat() / 3200f
+   if (winkPhase < 0.055f) w[0] = 0.92f
+  }
   if (speaking) {
    val supplied = MainActivity.currentViseme
    val fallback = intArrayOf(29, 30, 31, 32, 33, 20, 21, 23, 27, 28)
@@ -1146,6 +1162,12 @@ val animator = viewer.animator
            "gardening" -> listOf("garden", "water", "plant", "flower", "pot")
            "reading" -> listOf("read", "reading", "book", "sit")
            "relaxing" -> listOf("relax", "rest", "sit", "sofa", "idle")
+           "teasing" -> listOf("teas", "wink", "smirk", "cheeky", "flirt", "finger", "playful", "gesture")
+           "playful" -> listOf("play", "skip", "bounce", "dance", "twirl", "happy", "giggle", "laugh", "gesture")
+           "winking" -> listOf("wink", "blink", "smirk", "playful", "teas")
+           "hair_flip" -> listOf("hair", "flip", "turn", "pose", "playful")
+           "dancing" -> listOf("dance", "danc", "groove", "twirl", "celebrat", "happy")
+           "posing" -> listOf("pose", "model", "fashion", "turn", "stand", "idle")
            "setting_table" -> listOf("table", "plate", "dining", "arrange", "set")
            "listening" -> listOf("listen", "attentive", "nod", "idle", "stand", "rest")
            "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
