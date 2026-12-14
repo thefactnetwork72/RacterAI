@@ -18,7 +18,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -92,13 +98,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    .build())
   tts?.setSpeechRate(1.0f)
   tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-   override fun onStart(utteranceId: String?) {}
+   override fun onStart(utteranceId: String?) { MainActivity.audioState = "output" }
    override fun onDone(utteranceId: String?) {
+    MainActivity.audioState = "idle"
     MainActivity.currentViseme = -1
     MainActivity.currentExpression = "neutral"
    }
    @Deprecated("Deprecated in Java")
    override fun onError(utteranceId: String?) {
+    MainActivity.audioState = "error"
     MainActivity.currentViseme = -1
     MainActivity.currentExpression = "neutral"
    }
@@ -154,31 +162,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH,
    Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }, "ara_reply")
   if (result == TextToSpeech.ERROR) {
+   audioState = "error"
    Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
   }
  }
- private fun stopVoice() { recognizer?.cancel(); tts?.stop(); pendingVoiceText = null; pendingVoiceError = null }
+ private fun stopVoice() { recognizer?.cancel(); tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
   }
   if (!SpeechRecognizer.isRecognitionAvailable(this)) {
    pendingVoiceError = "Speech recognition is not available on this device."
+   audioState = "error"
    return
   }
   recognizer?.destroy()
+  audioState = "input"
   pendingVoiceError = null
   recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
    sr.setRecognitionListener(object : RecognitionListener {
-    override fun onReadyForSpeech(params: Bundle?) {}
-    override fun onBeginningOfSpeech() {}
+    override fun onReadyForSpeech(params: Bundle?) { MainActivity.audioState = "input" }
+    override fun onBeginningOfSpeech() { MainActivity.audioState = "input" }
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onError(error: Int) { pendingVoiceError = "Voice recognition failed (error $error). Please try again." }
+    override fun onError(error: Int) { MainActivity.audioState = "error"; pendingVoiceError = "Voice recognition failed (error $error). Please try again." }
     override fun onResults(results: Bundle?) {
      pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-     if (pendingVoiceText.isNullOrBlank()) pendingVoiceError = "Kuch sunai nahi diya. Dobara bolkar dekhein."
+     if (pendingVoiceText.isNullOrBlank()) { MainActivity.audioState = "error"; pendingVoiceError = "Kuch sunai nahi diya. Dobara bolkar dekhein." }
+     else MainActivity.audioState = "idle"
     }
     override fun onPartialResults(partialResults: Bundle?) {}
     override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -199,6 +211,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
   @Volatile var pendingVoiceText: String? = null
   @Volatile var pendingVoiceError: String? = null
+  @Volatile var audioState: String = "idle"
   @Volatile var currentSpeechText: String = ""
   @Volatile var currentViseme: Int = -1
   @Volatile var currentExpression: String = "neutral"
@@ -226,6 +239,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var showProfile by remember { mutableStateOf(false) }
  var videoMode by remember { mutableStateOf(false) }
  var micOn by remember { mutableStateOf(false) }
+ var micAudioState by remember { mutableStateOf("idle") }
  var speakerOn by remember { mutableStateOf(true) }
  var input by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
@@ -294,11 +308,15 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
 
  LaunchedEffect(Unit) {
   while (true) {
+   micAudioState = MainActivity.audioState
    val voiceError = MainActivity.pendingVoiceError
    if (!voiceError.isNullOrBlank()) {
     MainActivity.pendingVoiceError = null
     micOn = false; avatarActivity = "idle"
+    micAudioState = "error"
     Toast.makeText(context, voiceError, Toast.LENGTH_LONG).show()
+    delay(1600)
+    if (MainActivity.audioState == "error") MainActivity.audioState = "idle"
    }
    val words = MainActivity.pendingVoiceText
    if (!words.isNullOrBlank()) {
@@ -362,7 +380,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      }
      Spacer(Modifier.height(14.dp))
      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-      ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn) {
+      ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn, audioState = micAudioState) {
        micOn = !micOn
        if (micOn) { avatarActivity = "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) }
        else { avatarActivity = "idle"; onStop() }
@@ -431,9 +449,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       }
      }
      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(panelBg).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-       Icon(Icons.Default.Mic, "Voice input", tint = MaterialTheme.colorScheme.primary)
-      }
+      AudioMicButton(micAudioState) { permission.launch(Manifest.permission.RECORD_AUDIO) }
       BasicTextField(
        value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
        textStyle = TextStyle(color = primaryText, fontSize = 15.sp),
@@ -536,9 +552,38 @@ private suspend fun generatePollinationsImage(prompt: String, cacheDir: java.io.
 }
 
 @Composable
-private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+private fun AudioMicButton(audioState: String, onClick: () -> Unit) {
+ val transition = rememberInfiniteTransition(label = "micInputPulse")
+ val pulse by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "micInputAlpha")
+ val active = audioState != "idle"
+ val outline = when (audioState) {
+  "input" -> Color(0xFF22C55E)
+  "output" -> Color(0xFF3B82F6)
+  "error" -> Color(0xFFEF4444)
+  else -> Color.Transparent
+ }
+ IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape)
+  .background(MaterialTheme.colorScheme.surface.copy(alpha = .90f))
+  .border(if (active) 2.5.dp else 0.dp, outline.copy(alpha = if (active) pulse else 0f), CircleShape)) {
+  Icon(Icons.Default.Mic, "Voice input", tint = if (active) outline else MaterialTheme.colorScheme.primary)
+ }
+}
+
+@Composable
+private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, danger: Boolean = false, audioState: String = "idle", onClick: () -> Unit) {
+ val transition = rememberInfiniteTransition(label = "audioStatePulse")
+ val pulse by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "audioOutlineAlpha")
+ val audioActive = label == "Mic" && audioState != "idle"
+ val audioOutline = when (audioState) {
+  "input" -> Color(0xFF22C55E)
+  "output" -> Color(0xFF3B82F6)
+  "error" -> Color(0xFFEF4444)
+  else -> Color.Transparent
+ }
  Column(horizontalAlignment = Alignment.CenterHorizontally) {
-  IconButton(onClick = onClick, modifier = Modifier.size(58.dp).clip(CircleShape).background(if (danger) MaterialTheme.colorScheme.errorContainer.copy(alpha = .92f) else MaterialTheme.colorScheme.surface.copy(alpha = .90f))) {
+  IconButton(onClick = onClick, modifier = Modifier.size(58.dp).clip(CircleShape)
+   .background(if (danger) MaterialTheme.colorScheme.errorContainer.copy(alpha = .92f) else MaterialTheme.colorScheme.surface.copy(alpha = .90f))
+   .border(if (audioActive) 2.5.dp else 0.dp, audioOutline.copy(alpha = if (audioActive) pulse else 0f), CircleShape)) {
    Icon(icon, label, tint = if (danger) MaterialTheme.colorScheme.onErrorContainer else if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(25.dp))
   }
   Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
