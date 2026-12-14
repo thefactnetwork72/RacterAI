@@ -503,7 +503,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
  val currentActivity by rememberUpdatedState(activity)
 
  Box(modifier.fillMaxSize()) {
-  AndroidView(
+  AndroidView<android.view.SurfaceView>(
    modifier = Modifier.fillMaxSize(),
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
@@ -529,9 +529,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      try {
       val iblBytes = ctx.assets.open("default_env_ibl.ktx").use { it.readBytes() }
       val ibl = KTX1Loader.createIndirectLight(viewer.engine, ByteBuffer.wrap(iblBytes))
-      viewer.scene.indirectLight = ibl.indirectLight
+      val indirectLight = requireNotNull(ibl.indirectLight) { "IBL file has no indirect light" }
+      viewer.scene.indirectLight = indirectLight
       viewer.indirectLightCubemap = ibl.cubemap
-      ibl.indirectLight.intensity = 30000.0f
+      indirectLight.intensity = 30000.0f
 
       val skyboxBytes = ctx.assets.open("default_env_skybox.ktx").use { it.readBytes() }
       val skybox = KTX1Loader.createSkybox(viewer.engine, ByteBuffer.wrap(skyboxBytes))
@@ -610,20 +611,19 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      surface.setOnTouchListener(viewer)
      surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
     } catch (error: Throwable) {
-     createdViewer?.destroy()
+      // ModelViewer 1.70 disposes native resources when its SurfaceView detaches.
      modelLoaded = false
      modelError = error.message ?: error.javaClass.simpleName
      Log.e("RacterAI", "Filament renderer initialization failed", error)
     }
     surface
    },
-   onRelease = { releasedView ->
+   onRelease = { releasedView: android.view.SurfaceView ->
     val handle = releasedView.tag as? FilamentRenderHandle
-    handle?.let {
-     android.view.Choreographer.getInstance().removeFrameCallback(it.frameCallback)
-     // ModelViewer.destroy() is idempotent; this also covers Compose view disposal.
-     it.viewer.destroy()
+    if (handle != null) {
+     android.view.Choreographer.getInstance().removeFrameCallback(handle.frameCallback)
     }
+    // ModelViewer 1.70 disposes its engine automatically when its SurfaceView detaches.
     releasedView.tag = null
    }
   )
