@@ -955,7 +955,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // Oracle's feet and centring the living space around the existing wide shot.
        val bounds = worldAsset.boundingBox
        val center = bounds.center
-       val min = bounds.min
+       val min = bounds.getMin()
        val worldScale = 0.72f
        val worldTransform = floatArrayOf(
         worldScale, 0f, 0f, 0f,
