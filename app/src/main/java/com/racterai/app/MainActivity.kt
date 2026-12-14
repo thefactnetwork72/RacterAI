@@ -158,6 +158,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   val locale = if (selectedLanguage == "English") Locale("en", "IN") else Locale("hi", "IN")
   val languageResult = tts?.setLanguage(locale)
   if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.getDefault())
+  // Mark output before queuing TTS so the live listener cannot restart in the
+  // small gap before Android reports UtteranceProgressListener.onStart().
+  audioState = "output"
   if (!speechReady) { queuedSpeech = text; return }
   val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH,
    Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }, "ara_reply")
@@ -314,10 +317,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     }
    }
    busy = false
-   if (videoMode && speakerOn) {
-    delay((answer.length * 55L).coerceIn(1800L, 12000L))
-    avatarActivity = "idle"
-   }
+   // Do not estimate speech duration here. TTS onDone returns audioState
+   // to idle; the live-session loop then resumes listening automatically.
   }
  }
 
@@ -343,12 +344,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     sendMessage(words)
    }
    // ChatGPT-style turn-taking: listen continuously, pause during thinking/TTS, then listen again.
-   if (videoMode && micOn && !busy && speakerOn && MainActivity.audioState == "idle" &&
+   // Keep the live-call switch enabled for the whole conversation. Android's
+   // SpeechRecognizer is turn-based, so reopen it after each completed turn;
+   // this is automatic and never asks the user to tap the mic again.
+   if (videoMode && micOn && !busy && MainActivity.audioState == "idle" &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
-    avatarActivity = "listening"
-    onListen()
-   } else if (videoMode && micOn && !busy && !speakerOn && MainActivity.audioState == "idle" &&
-       MainActivity.pendingVoiceText.isNullOrBlank()) {
     avatarActivity = "listening"
     onListen()
    }
