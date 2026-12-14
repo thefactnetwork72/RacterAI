@@ -692,16 +692,17 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  // Explicit domestic requests switch Ara into a homely activity state.
  // The renderer will play a matching GLB clip when the model contains one.
  val homelyActivity = when {
-  listOf("cooking", "cook ", "cook for", "kitchen", "making food", "prepare food", "khana banana", "खाना बनाना", "खाना बना", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
-  listOf("make tea", "making tea", "chai banana", "tea banana", "coffee banana", "चाय बनाना", "चाय बना", "कॉफी बनाना").any { user.contains(it) } -> "making_tea"
-  listOf("serve food", "serving food", "serve dinner", "serve breakfast", "food serve", "khana paroso", "खाना परोस", "खाना परोसना").any { user.contains(it) } -> "serving"
-  listOf("washing dishes", "wash dishes", "doing dishes", "bartan dhona", "बर्तन धो", "बर्तन साफ").any { user.contains(it) } -> "washing_dishes"
-  listOf("cleaning", "clean the room", "sweeping", "mopping", "jhaadu", "pocha", "सफाई", "झाड़ू", "पोछा", "कमरा साफ").any { user.contains(it) } -> "cleaning"
-  listOf("laundry", "washing clothes", "fold clothes", "kapde dhona", "कपड़े धो", "कपड़े तह", "कपड़े सुख").any { user.contains(it) } -> "laundry"
-  listOf("watering plants", "water the plants", "gardening", "plant care", "paudhe", "पौधों में पानी", "बागवानी", "पौधे सींच").any { user.contains(it) } -> "gardening"
-  listOf("reading a book", "read a book", "padh rahi", "पढ़ रही", "किताब पढ़").any { user.contains(it) } -> "reading"
-  listOf("relaxing", "sitting on sofa", "resting at home", "आराम कर", "सोफे पर बैठ").any { user.contains(it) } -> "relaxing"
-  listOf("setting the table", "set the table", "टेबल सजाना", "डाइनिंग टेबल").any { user.contains(it) } -> "setting_table"
+  listOf("stop that activity", "stop doing that", "stop cooking", "stop cleaning", "stop it", "come back", "bas karo", "ruk jao", "रुक जाओ", "बस करो", "अभी बंद करो", "काम बंद करो").any { user.contains(it) } -> "idle"
+  listOf("cooking", "cook ", "cook for", "let's cook", "lets cook", "make dinner", "make breakfast", "make lunch", "help me cook", "prepare food", "making food", "khana banana", "khana banao", "khana bana do", "खाना बनाना", "खाना बना", "खाना पकाओ", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
+  listOf("make tea", "make me tea", "make us tea", "prepare tea", "making tea", "tea please", "chai banana", "chai banao", "chai bana do", "tea banana", "coffee banana", "coffee banao", "चाय बनाना", "चाय बना", "चाय बना दो", "चाय पिला", "कॉफी बनाना", "कॉफी बना दो").any { user.contains(it) } -> "making_tea"
+  listOf("serve food", "serving food", "serve dinner", "serve breakfast", "bring the food", "bring dinner", "food serve", "khana paroso", "khana laga do", "khana le aao", "खाना परोस", "खाना परोसना", "खाना लगा दो", "खाना ले आओ").any { user.contains(it) } -> "serving"
+  listOf("washing dishes", "wash dishes", "do the dishes", "doing dishes", "clean the dishes", "bartan dhona", "bartan dho", "बर्तन धो", "बर्तन साफ", "बर्तन मांज").any { user.contains(it) } -> "washing_dishes"
+  listOf("cleaning", "clean the room", "clean the house", "tidy up", "sweeping", "mopping", "sweep the floor", "jhaadu", "jhaadu lagao", "pocha", "pocha lagao", "सफाई", "साफ सफाई", "झाड़ू", "पोछा", "कमरा साफ", "घर साफ").any { user.contains(it) } -> "cleaning"
+  listOf("laundry", "wash clothes", "washing clothes", "fold clothes", "fold the clothes", "hang clothes", "kapde dhona", "kapde dho", "kapde tah", "कपड़े धो", "कपड़े तह", "कपड़े सुख", "कपड़े समेट").any { user.contains(it) } -> "laundry"
+  listOf("watering plants", "water the plants", "water plants", "gardening", "plant care", "take care of plants", "paudhe", "paudhon ko pani", "पौधों में पानी", "पौधों को पानी", "बागवानी", "पौधे सींच", "पौधों की देखभाल").any { user.contains(it) } -> "gardening"
+  listOf("reading a book", "read a book", "read something", "pick up a book", "let's read", "lets read", "padh rahi", "kitab padho", "किताब पढ़", "कुछ पढ़ो", "पढ़ने बैठ").any { user.contains(it) } -> "reading"
+  listOf("relaxing", "sit with me", "come sit", "sit on the sofa", "sitting on sofa", "resting at home", "take a rest", "आराम कर", "आराम करो", "सोफे पर बैठ", "मेरे पास बैठ").any { user.contains(it) } -> "relaxing"
+  listOf("setting the table", "set the table", "lay the table", "prepare the dining table", "table set karo", "टेबल सजाना", "टेबल लगा", "डाइनिंग टेबल").any { user.contains(it) } -> "setting_table"
   else -> null
  }
  return when {
