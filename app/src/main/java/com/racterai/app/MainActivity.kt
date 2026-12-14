@@ -894,7 +894,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         }
         // Talking uses a cinematic close-up; listening, thinking, idle and
         // every activity use the original full-character wide framing.
-        val wantsCloseCamera = currentActivity.startsWith("speaking", ignoreCase = true)
+        // Drive framing from both the semantic speaking activity and the actual TTS
+        // playback state. This keeps the close-up active for every spoken reply,
+        // including greeting/comforting/etc. behavior variants and recompositions.
+        val wantsCloseCamera = currentActivity.startsWith("speaking", ignoreCase = true) ||
+         MainActivity.audioState == "output"
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
