@@ -1072,29 +1072,65 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
            "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
            else -> listOf("idle", "stand", "rest")
           }
-          var selectedAnimation = -1
-          for (index in 0 until animator.animationCount) {
-           val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-           if (keywords.any { animationName.contains(it) }) {
-            selectedAnimation = index
-            break
-           }
+          if (lastActivity != currentActivity || animationEpochNanos == 0L) {
+           lastActivity = currentActivity
+           animationEpochNanos = frameTimeNanos
           }
-          // If this model has no clip for the requested action, return to a named
-         // idle/standing clip instead of blindly replaying animation zero.
-         if (selectedAnimation < 0) {
-          selectedAnimation = (0 until animator.animationCount).firstOrNull { index ->
+          val activityElapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f).coerceAtLeast(0f)
+          // When the character GLB includes separate reach/use/place clips, play
+          // them as a small task sequence. Missing clips gracefully fall back to
+          // the best available activity animation instead of breaking playback.
+          val phase = (activityElapsed / 2.8f).toInt() % 3
+          val taskPhaseKeywords = when (actionKey) {
+           "cooking" -> listOf(
+            listOf("reach", "grab", "pick", "take"),
+            listOf("stir", "chop", "mix", "cook", "prepare"),
+            listOf("serve", "place", "put", "finish")
+           )
+           "making_tea" -> listOf(
+            listOf("reach", "grab", "pick", "kettle"),
+            listOf("pour", "brew", "tea", "coffee", "stir"),
+            listOf("serve", "cup", "place", "put")
+           )
+           "serving", "setting_table" -> listOf(
+            listOf("reach", "pick", "grab", "take"),
+            listOf("carry", "walk", "hold", "bring"),
+            listOf("place", "put", "serve", "arrange")
+           )
+           "washing_dishes", "cleaning" -> listOf(
+            listOf("reach", "grab", "pick"),
+            listOf("wash", "scrub", "wipe", "sweep", "mop", "clean"),
+            listOf("rinse", "dry", "put", "place", "finish")
+           )
+           "laundry" -> listOf(
+            listOf("reach", "pick", "grab", "take"),
+            listOf("fold", "wash", "hang", "carry"),
+            listOf("place", "put", "finish")
+           )
+           "gardening" -> listOf(
+            listOf("reach", "pick", "grab"),
+            listOf("water", "plant", "garden", "pour"),
+            listOf("place", "put", "finish")
+           )
+           else -> emptyList()
+          }
+          fun findClip(terms: List<String>): Int = (0 until animator.animationCount).firstOrNull { index ->
            val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-           listOf("idle", "stand", "rest").any { name.contains(it) }
-          } ?: 0
-         }
-         if (lastActivity != currentActivity || animationEpochNanos == 0L) {
-          lastActivity = currentActivity
-          animationEpochNanos = frameTimeNanos
-         }
-         val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-         val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f) % duration
-         animator.applyAnimation(selectedAnimation, elapsed)
+           terms.any { name.contains(it) }
+          } ?: -1
+          var selectedAnimation = -1
+          if (!isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) {
+           selectedAnimation = findClip(taskPhaseKeywords[phase])
+          }
+          if (selectedAnimation < 0) selectedAnimation = findClip(keywords)
+          // If this model has no clip for the requested action, return to a named
+          // idle/standing clip instead of blindly replaying animation zero.
+          if (selectedAnimation < 0) {
+           selectedAnimation = findClip(listOf("idle", "stand", "rest")).takeIf { it >= 0 } ?: 0
+          }
+          val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
+          val elapsed = activityElapsed % duration
+          animator.applyAnimation(selectedAnimation, elapsed)
          animator.updateBoneMatrices()
         }
         // Talking uses a cinematic close-up; listening, thinking, idle and
