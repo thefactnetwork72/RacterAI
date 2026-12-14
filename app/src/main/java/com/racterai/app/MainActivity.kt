@@ -26,6 +26,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -442,7 +443,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      Spacer(Modifier.weight(1f))
      Column(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
       Text("EXPLORE HOME", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
        listOf("Living room", "Kitchen", "Dining room", "Bedroom", "Garden").forEach { room ->
         FilterChip(selected = selectedWorldRoom == room, onClick = { selectedWorldRoom = room; avatarActivity = "idle" }, label = { Text(room, fontSize = 10.sp) })
        }
