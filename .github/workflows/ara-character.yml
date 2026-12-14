@@ -32,10 +32,10 @@ jobs:
           restore-keys: |
             ara3d-data-${{ runner.os }}-
       - name: Inspect exact Ara 3D presets
-        run: npx -y ara3d@0.20.0 presets
-      - name: Generate Ara 3D Gala Guest preset character
+        run: npx -y ara3d@0.28.0 presets
+      - name: Generate customized Ara 3D Oracle character
         run: |
-          npx -y ara3d@0.20.0 export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
+          npx -y ara3d@0.28.0 export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
           MODEL="$(find build/ara-character -type f -name '*.glb' -print -quit)"
           test -n "$MODEL"
           node - "$MODEL" <<'NODE'
@@ -79,7 +79,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Generated avatar is unchanged."
           else
-            git commit -m "Generate Ara 3D Gala Guest preset character"
+            git commit -m "Generate customized Ara 3D Oracle character"
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
