@@ -2,9 +2,9 @@
   "$schema": "https://ara3dgen.com/schemas/character.v1.json",
   "kind": "ara-character",
   "version": 1,
-  "preset": "The Resort Guest",
+  "preset": "The Female Executive",
   "params": {
-    "name": "Gala Guest",
+    "name": "Gala Resort",
     "expression": "neutral",
     "faceShapes": true,
     "speechShapes": true,
