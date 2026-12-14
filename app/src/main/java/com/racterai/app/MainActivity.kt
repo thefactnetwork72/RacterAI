@@ -975,6 +975,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var cameraFromCenter = wideCenter.copyOf()
      var cameraToEye = wideEye.copyOf()
      var cameraToCenter = wideCenter.copyOf()
+     // Smooth third-person camera tracking: follow Ara's root through the apartment
+     // instead of leaving the viewport fixed at her original spawn point.
+     var cameraFollowX = 0f
+     var cameraFollowZ = 0f
+     var cameraFollowLastNanos = 0L
      var animationEpochNanos = 0L
      var lastActivity = currentActivity
      var renderFailureLogged = false
@@ -1234,21 +1239,30 @@ val animator = viewer.animator
           animator.applyAnimation(selectedAnimation, elapsed)
          animator.updateBoneMatrices()
         }
-        // Talking uses a cinematic close-up; listening, thinking, idle and
-        // every activity use the original full-character wide framing.
-        // Drive framing from both the semantic speaking activity and the actual TTS
-        // playback state. This keeps the close-up active for every spoken reply,
-        // including greeting/comforting/etc. behavior variants and recompositions.
+        // Cinematic third-person follow camera. Keep the established close-up
+        // while Ara speaks; during activities use the full-body wide shot and
+        // smoothly track her moving root, with a subtle elevated trailing view.
         val wantsCloseCamera = currentActivity.startsWith("speaking", ignoreCase = true) ||
          MainActivity.audioState == "output"
+        val followDelta = if (cameraFollowLastNanos == 0L) 1f else
+         ((frameTimeNanos - cameraFollowLastNanos) / 260_000_000f).coerceIn(0f, 1f)
+        cameraFollowLastNanos = frameTimeNanos
+        val followEase = 1f - kotlin.math.exp(-followDelta * 3.8f)
+        cameraFollowX += (homeMotionCurrent[0] - cameraFollowX) * followEase
+        cameraFollowZ += (homeMotionCurrent[2] - cameraFollowZ) * followEase
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
-         cameraFromEye = currentEye.map { it.toDouble() }.toDoubleArray()
+         // Remove the current follow offset before starting a new framing transition.
+         cameraFromEye = doubleArrayOf(
+          currentEye[0].toDouble() - cameraFollowX,
+          currentEye[1].toDouble(),
+          currentEye[2].toDouble() - cameraFollowZ
+         )
          cameraFromCenter = doubleArrayOf(
-          currentEye[0].toDouble() + currentForward[0].toDouble(),
+          currentEye[0].toDouble() + currentForward[0].toDouble() - cameraFollowX,
           currentEye[1].toDouble() + currentForward[1].toDouble(),
-          currentEye[2].toDouble() + currentForward[2].toDouble()
+          currentEye[2].toDouble() + currentForward[2].toDouble() - cameraFollowZ
          )
          cameraToEye = if (wantsCloseCamera) closeEye.copyOf() else wideEye.copyOf()
          cameraToCenter = if (wantsCloseCamera) closeCenter.copyOf() else wideCenter.copyOf()
@@ -1256,19 +1270,30 @@ val animator = viewer.animator
          cameraTransitionActive = true
          lastCameraClose = wantsCloseCamera
         }
-        if (cameraTransitionActive) {
-         val linear = ((frameTimeNanos - cameraTransitionStartNanos) / 750_000_000.0).toFloat().coerceIn(0f, 1f)
-         // Smoothstep easing prevents abrupt zoom starts and stops.
+        var frameEye = if (cameraTransitionActive) {
+         val linear = ((frameTimeNanos - cameraTransitionStartNanos) / 850_000_000.0).toFloat().coerceIn(0f, 1f)
          val eased = linear * linear * (3f - 2f * linear)
          val eye = DoubleArray(3) { i -> cameraFromEye[i] + (cameraToEye[i] - cameraFromEye[i]) * eased }
          val center = DoubleArray(3) { i -> cameraFromCenter[i] + (cameraToCenter[i] - cameraFromCenter[i]) * eased }
-         camera.lookAt(
-          eye[0], eye[1], eye[2],
-          center[0], center[1], center[2],
-          cameraUp[0].toDouble(), cameraUp[1].toDouble(), cameraUp[2].toDouble()
-         )
          if (linear >= 1f) cameraTransitionActive = false
-        }
+         Pair(eye, center)
+        } else Pair(
+         if (lastCameraClose) closeEye.copyOf() else wideEye.copyOf(),
+         if (lastCameraClose) closeCenter.copyOf() else wideCenter.copyOf()
+        )
+        val eye = frameEye.first
+        val center = frameEye.second
+        // Translate both camera and look-at target together so Ara stays framed
+        // while walking between rooms; the gentle follow easing avoids jitter.
+        eye[0] += cameraFollowX.toDouble()
+        eye[2] += cameraFollowZ.toDouble()
+        center[0] += cameraFollowX.toDouble()
+        center[2] += cameraFollowZ.toDouble()
+        camera.lookAt(
+         eye[0], eye[1], eye[2],
+         center[0], center[1], center[2],
+         cameraUp[0].toDouble(), cameraUp[1].toDouble(), cameraUp[2].toDouble()
+        )
         applyFacialMorphs(viewer.engine, facialMorphHandles, currentActivity, frameTimeNanos)
         viewer.render(frameTimeNanos)
        } catch (renderError: Throwable) {
