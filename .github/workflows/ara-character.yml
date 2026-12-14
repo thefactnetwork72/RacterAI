@@ -31,6 +31,8 @@ jobs:
           key: ara3d-data-${{ runner.os }}-${{ hashFiles('character/ara-homely.json') }}
           restore-keys: |
             ara3d-data-${{ runner.os }}-
+      - name: Inspect exact Ara 3D presets
+        run: npx -y ara3d@0.20.0 presets
       - name: Generate Ara 3D Gala Guest preset character
         run: |
           npx -y ara3d@0.20.0 export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
