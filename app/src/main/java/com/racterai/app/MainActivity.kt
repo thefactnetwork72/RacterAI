@@ -628,9 +628,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Save the exact initial ModelViewer framing so all non-speaking activities
      // return to the same wide shot the app already used.
      val camera = viewer.camera
-     val wideEye = camera.getPosition(null)
-     val wideForward = camera.getForwardVector(null)
-     val cameraUp = camera.getUpVector(null)
+     val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
+     val wideForward = camera.getForwardVector(null).map { it.toDouble() }.toDoubleArray()
+     val cameraUp = camera.getUpVector(null).map { it.toDouble() }.toDoubleArray()
      val wideCenter = doubleArrayOf(
       wideEye[0] + wideForward[0],
       wideEye[1] + wideForward[1],
@@ -719,11 +719,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
-         cameraFromEye = currentEye.copyOf()
+         cameraFromEye = currentEye.map { it.toDouble() }.toDoubleArray()
          cameraFromCenter = doubleArrayOf(
-          currentEye[0] + currentForward[0],
-          currentEye[1] + currentForward[1],
-          currentEye[2] + currentForward[2]
+          currentEye[0].toDouble() + currentForward[0].toDouble(),
+          currentEye[1].toDouble() + currentForward[1].toDouble(),
+          currentEye[2].toDouble() + currentForward[2].toDouble()
          )
          cameraToEye = if (wantsCloseCamera) closeEye.copyOf() else wideEye.copyOf()
          cameraToCenter = if (wantsCloseCamera) closeCenter.copyOf() else wideCenter.copyOf()
