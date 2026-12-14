@@ -1,6 +1,7 @@
 package com.racterai.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.util.Log
@@ -49,17 +50,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
+import com.google.android.filament.gltfio.AssetLoader
+import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.ResourceLoader
+import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.View
 import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
@@ -668,6 +678,51 @@ private data class FilamentRenderHandle(
  val frameCallback: android.view.Choreographer.FrameCallback
 )
 
+private data class FilamentEnvironmentHandle(
+ val assetLoader: AssetLoader,
+ val materialProvider: UbershaderProvider,
+ val resourceLoader: ResourceLoader,
+ val asset: FilamentAsset
+) {
+ fun destroy() {
+  runCatching { assetLoader.destroyAsset(asset) }
+  runCatching { resourceLoader.destroy() }
+  runCatching { assetLoader.destroy() }
+  runCatching { materialProvider.destroyMaterials() }
+  runCatching { materialProvider.destroy() }
+ }
+}
+
+private const val HOME_WORLD_MODEL_URL = "https://cdn.3dassets.dev/assets/29882/v1/model.glb"
+
+private suspend fun downloadHomeWorldModel(context: Context): ByteBuffer = withContext(Dispatchers.IO) {
+ val cachedModel = File(context.cacheDir, "oracle-one-bedroom-flat.glb")
+ if (!cachedModel.exists() || cachedModel.length() < 300_000L) {
+  val connection = (URL(HOME_WORLD_MODEL_URL).openConnection() as HttpURLConnection).apply {
+   requestMethod = "GET"
+   connectTimeout = 20000
+   readTimeout = 30000
+   instanceFollowRedirects = true
+   setRequestProperty("User-Agent", "RacterAI/1.0")
+  }
+  try {
+   if (connection.responseCode !in 200..299) {
+    throw IllegalStateException("Home world download failed: HTTP ${connection.responseCode}")
+   }
+   connection.inputStream.use { input ->
+    cachedModel.outputStream().use { output -> input.copyTo(output) }
+   }
+  } finally {
+   connection.disconnect()
+  }
+ }
+ if (cachedModel.length() < 300_000L) {
+  cachedModel.delete()
+  throw IllegalStateException("Downloaded home world GLB is incomplete")
+ }
+ ByteBuffer.wrap(cachedModel.readBytes())
+}
+
 private data class FacialMorphHandle(val instance: Int, val weights: FloatArray)
 
 private data class ConversationBehavior(val activity: String, val expression: String)
@@ -782,6 +837,20 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
     var createdViewer: ModelViewer? = null
+    var environmentJob: Job? = null
+    var environmentHandle: FilamentEnvironmentHandle? = null
+    val environmentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Register cleanup before ModelViewer installs its own detach listener, so the
+    // environment's Filament resources are released while the shared Engine is alive.
+    surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+     override fun onViewAttachedToWindow(view: android.view.View) {}
+     override fun onViewDetachedFromWindow(view: android.view.View) {
+      environmentJob?.cancel()
+      environmentHandle?.destroy()
+      environmentHandle = null
+      environmentScope.coroutineContext[Job]?.cancel()
+     }
+    })
     try {
      val viewer = ModelViewer(surface)
      createdViewer = viewer
@@ -864,6 +933,45 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       modelLoaded = false
       modelError = error.message ?: error.javaClass.simpleName
       Log.e("RacterAI", "Ara model load failed", error)
+     }
+
+     // Add a real, furnished apartment to the same Filament scene as Oracle.
+     // The CC0 model is cached after the first download, so subsequent launches work offline.
+     environmentJob = environmentScope.launch {
+      try {
+       val worldBytes = downloadHomeWorldModel(ctx)
+       if (!surface.isAttachedToWindow) return@launch
+       val provider = UbershaderProvider(viewer.engine)
+       val loader = AssetLoader(viewer.engine, provider, EntityManager.get())
+       val resources = ResourceLoader(viewer.engine)
+       val worldAsset = loader.createAsset(worldBytes)
+        ?: throw IllegalStateException("Filament could not parse the home world GLB")
+       resources.loadResources(worldAsset)
+       worldAsset.releaseSourceData()
+
+       // Preserve real-world proportions while placing the apartment floor at
+       // Oracle's feet and centring the living space around the existing wide shot.
+       val bounds = worldAsset.boundingBox
+       val center = bounds.center
+       val min = bounds.min
+       val worldScale = 0.72f
+       val worldTransform = floatArrayOf(
+        worldScale, 0f, 0f, 0f,
+        0f, worldScale, 0f, 0f,
+        0f, 0f, worldScale, 0f,
+        -center[0] * worldScale,
+        -1.0f - min[1] * worldScale,
+        -4.0f - center[2] * worldScale,
+        1f
+       )
+       val transformManager = viewer.engine.transformManager
+       transformManager.setTransform(transformManager.getInstance(worldAsset.root), worldTransform)
+       viewer.scene.addEntities(worldAsset.entities)
+       environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, worldAsset)
+       Log.i("RacterAI", "Oracle home world loaded: furnished kitchen, living/dining room, bedroom, bathroom and laundry")
+      } catch (worldError: Throwable) {
+       Log.e("RacterAI", "Oracle home world loading failed", worldError)
+      }
      }
 
      val frame = object : android.view.Choreographer.FrameCallback {
@@ -986,7 +1094,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
     if (handle != null) {
      android.view.Choreographer.getInstance().removeFrameCallback(handle.frameCallback)
     }
-    // ModelViewer 1.70 disposes its engine automatically when its SurfaceView detaches.
+    // The detach listener above releases the home asset before ModelViewer destroys its Engine.
     releasedView.tag = null
    }
   )
