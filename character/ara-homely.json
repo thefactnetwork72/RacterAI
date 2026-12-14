@@ -16,6 +16,7 @@
     "expression": "neutral",
     "faceShapes": true,
     "speechShapes": true,
-    "animations": true
+    "animations": true,
+    "eyes": "blackbrown"
   }
 }
