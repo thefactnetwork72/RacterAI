@@ -678,6 +678,11 @@ private data class FilamentRenderHandle(
  val frameCallback: android.view.Choreographer.FrameCallback
 )
 
+private data class HomeAvatarMotion(val rootInstance: Int, val baseTransform: FloatArray)
+
+@Volatile
+private var homeAvatarMotion: HomeAvatarMotion? = null
+
 private data class FilamentEnvironmentHandle(
  val assetLoader: AssetLoader,
  val materialProvider: UbershaderProvider,
@@ -724,6 +729,30 @@ private suspend fun downloadHomeWorldModel(context: Context): ByteBuffer = withC
  }
  ByteBuffer.wrap(cachedModel.readBytes())
 }
+
+private fun homeActivityOffset(activity: String): FloatArray {
+ // Offsets are relative to Ara's original spawn point at the apartment's centre.
+ // The apartment is a 12.32 m × 12.13 m walkable layout; keep paths inside its bounds.
+ return when (activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT))) {
+  "cooking" -> floatArrayOf(-1.55f, 0f, -1.25f)
+  "making_tea" -> floatArrayOf(-1.35f, 0f, -1.05f)
+  "washing_dishes" -> floatArrayOf(-1.8f, 0f, -0.55f)
+  "serving" -> floatArrayOf(0.85f, 0f, -1.15f)
+  "setting_table" -> floatArrayOf(0.75f, 0f, -1.0f)
+  "cleaning" -> floatArrayOf(1.25f, 0f, 0.45f)
+  "laundry" -> floatArrayOf(-1.15f, 0f, 1.05f)
+  "gardening" -> floatArrayOf(-3.0f, 0f, 0.15f)
+  "reading" -> floatArrayOf(1.55f, 0f, 0.75f)
+  "relaxing" -> floatArrayOf(1.7f, 0f, 0.05f)
+  else -> floatArrayOf(0f, 0f, 0f)
+ }
+}
+
+private fun isHomeActivity(activity: String): Boolean =
+ activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT)) in setOf(
+  "cooking", "making_tea", "serving", "washing_dishes", "cleaning",
+  "laundry", "gardening", "reading", "relaxing", "setting_table"
+ )
 
 private data class FacialMorphHandle(val instance: Int, val weights: FloatArray)
 
@@ -909,6 +938,12 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var animationEpochNanos = 0L
      var lastActivity = currentActivity
      var renderFailureLogged = false
+     var lastHomeDestination = "idle"
+     var homeMotionFrom = floatArrayOf(0f, 0f, 0f)
+     var homeMotionTo = floatArrayOf(0f, 0f, 0f)
+     var homeMotionCurrent = floatArrayOf(0f, 0f, 0f)
+     var homeMotionStartNanos = 0L
+     var homeMotionActive = false
      val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
 
@@ -927,6 +962,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        }
        Log.i("RacterAI", "Facial blend shapes ready on ${facialMorphHandles.size} renderable(s)")
        viewer.transformToUnitCube()
+       // Keep the normalized root transform so conversation-driven room movement
+       // can move Ara through the furnished apartment without replacing her model.
+       val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
+       val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
+       homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
        modelLoaded = true
        modelError = null
        Log.i("RacterAI", "Ara female preset GLB loaded: ${bytes.size} bytes")
@@ -985,7 +1025,32 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         if (animator != null && animator.animationCount > 0) {
          val activityKey = currentActivity.lowercase(Locale.ROOT)
          val actionKey = activityKey.substringAfter("speaking_", "speaking")
-         val keywords = when (actionKey) {
+         val destinationKey = if (isHomeActivity(actionKey)) actionKey else "idle"
+         if (destinationKey != lastHomeDestination) {
+          lastHomeDestination = destinationKey
+          homeMotionFrom = homeMotionCurrent.copyOf()
+          homeMotionTo = homeActivityOffset(destinationKey)
+          homeMotionStartNanos = frameTimeNanos
+          homeMotionActive = true
+         }
+         if (homeMotionActive) {
+          val travel = ((frameTimeNanos - homeMotionStartNanos) / 2_200_000_000.0).toFloat().coerceIn(0f, 1f)
+          val easedTravel = travel * travel * (3f - 2f * travel)
+          homeMotionCurrent = FloatArray(3) { axis ->
+           homeMotionFrom[axis] + (homeMotionTo[axis] - homeMotionFrom[axis]) * easedTravel
+          }
+          val motion = homeAvatarMotion
+          if (motion != null) {
+           val transform = motion.baseTransform.copyOf()
+           transform[12] += homeMotionCurrent[0]
+           transform[13] += homeMotionCurrent[1]
+           transform[14] += homeMotionCurrent[2]
+           viewer.engine.transformManager.setTransform(motion.rootInstance, transform)
+          }
+          if (travel >= 1f) homeMotionActive = false
+         }
+         val isWalkingToActivity = homeMotionActive && destinationKey != "idle"
+         val keywords = if (isWalkingToActivity) listOf("walk", "walking", "locomotion", "move") else when (actionKey) {
            "greeting" -> listOf("wave", "hello", "greet", "greeting", "welcome", "talk", "speak")
            "farewell" -> listOf("wave", "bye", "farewell", "goodbye", "talk", "speak")
            "appreciating" -> listOf("thank", "appreciat", "nod", "smile", "happy", "talk", "speak")
