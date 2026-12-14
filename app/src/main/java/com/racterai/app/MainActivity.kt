@@ -1,6 +1,7 @@
 package com.racterai.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -28,6 +29,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -435,11 +437,12 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   )
  }
  MaterialTheme(colorScheme = appColorScheme) {
+  val hostActivity = context as? Activity
   SideEffect {
-   window.statusBarColor = if (darkTheme) android.graphics.Color.rgb(16, 19, 27) else android.graphics.Color.rgb(245, 245, 247)
-   window.navigationBarColor = if (darkTheme) android.graphics.Color.rgb(16, 19, 27) else android.graphics.Color.rgb(245, 245, 247)
+   hostActivity?.window?.statusBarColor = if (darkTheme) android.graphics.Color.rgb(16, 19, 27) else android.graphics.Color.rgb(245, 245, 247)
+   hostActivity?.window?.navigationBarColor = if (darkTheme) android.graphics.Color.rgb(16, 19, 27) else android.graphics.Color.rgb(245, 245, 247)
    @Suppress("DEPRECATION")
-   window.decorView.systemUiVisibility = if (darkTheme) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+   hostActivity?.window?.decorView?.systemUiVisibility = if (darkTheme) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
   }
   Box(Modifier.fillMaxSize().background(pageBg).imePadding()) {
    if (videoMode) {
