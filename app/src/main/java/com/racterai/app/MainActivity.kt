@@ -680,6 +680,8 @@ private data class FilamentRenderHandle(
 
 private data class HomeAvatarMotion(val rootInstance: Int, val baseTransform: FloatArray)
 
+private data class HomePropMotion(val name: String, val instance: Int, val baseTransform: FloatArray, val activity: String)
+
 private data class FilamentEnvironmentHandle(
  val assetLoader: AssetLoader,
  val materialProvider: UbershaderProvider,
@@ -942,6 +944,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var homeMotionCurrent = floatArrayOf(0f, 0f, 0f)
      var homeMotionStartNanos = 0L
      var homeMotionActive = false
+     val homePropMotions = mutableListOf<HomePropMotion>()
      val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
 
@@ -1008,7 +1011,26 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val transformManager = viewer.engine.transformManager
        transformManager.setTransform(transformManager.getInstance(worldAsset.root), worldTransform)
        viewer.scene.addEntities(worldAsset.entities)
-       environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, worldAsset, viewer.scene)
+        val propTerms = listOf(
+         "cup" to "making_tea", "mug" to "making_tea", "kettle" to "making_tea",
+         "plate" to "serving", "tray" to "serving", "bowl" to "cooking",
+         "pan" to "cooking", "pot" to "cooking", "dish" to "washing_dishes",
+         "sponge" to "washing_dishes", "broom" to "cleaning", "cloth" to "cleaning",
+         "laundry" to "laundry", "basket" to "laundry", "plant" to "gardening",
+         "watering" to "gardening", "book" to "reading"
+        )
+        worldAsset.entities.forEach { entity ->
+         val nodeName = worldAsset.getName(entity)?.lowercase(Locale.ROOT).orEmpty()
+         val match = propTerms.firstOrNull { (term, _) -> nodeName.contains(term) }
+         if (match != null) {
+          val instance = transformManager.getInstance(entity)
+          if (instance != 0) homePropMotions.add(HomePropMotion(
+           nodeName, instance, transformManager.getTransform(instance, FloatArray(16)), match.second
+          ))
+         }
+        }
+        Log.i("RacterAI", "Home interaction props discovered: ${homePropMotions.map { it.name }}")
+        environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, worldAsset, viewer.scene)
        Log.i("RacterAI", "Oracle home world loaded: furnished kitchen, living/dining room, bedroom, bathroom and laundry")
       } catch (worldError: Throwable) {
        Log.e("RacterAI", "Oracle home world loading failed", worldError)
@@ -1046,6 +1068,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          if (travel >= 1f) homeMotionActive = false
         }
         val isWalkingToActivity = homeMotionActive && destinationKey != "idle"
+         homePropMotions.forEach { prop ->
+          val active = destinationKey == prop.activity && !isWalkingToActivity
+          val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f).coerceAtLeast(0f)
+          val lift = if (active) (kotlin.math.sin(elapsed * 2.4f).coerceAtLeast(0f) * 0.075f) else 0f
+          val transform = prop.baseTransform.copyOf()
+          transform[13] += lift
+          viewer.engine.transformManager.setTransform(prop.instance, transform)
+         }
         val animator = viewer.animator
         if (animator != null && animator.animationCount > 0) {
          val keywords = if (isWalkingToActivity) listOf("walk", "walking", "locomotion", "move") else when (actionKey) {
