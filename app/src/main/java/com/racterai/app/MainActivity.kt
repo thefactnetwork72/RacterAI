@@ -12,6 +12,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -90,6 +91,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
    .build())
   tts?.setSpeechRate(1.0f)
+  tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+   override fun onStart(utteranceId: String?) {}
+   override fun onDone(utteranceId: String?) {
+    MainActivity.currentViseme = -1
+    MainActivity.currentExpression = "neutral"
+   }
+   @Deprecated("Deprecated in Java")
+   override fun onError(utteranceId: String?) {
+    MainActivity.currentViseme = -1
+    MainActivity.currentExpression = "neutral"
+   }
+   override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+    val text = MainActivity.currentSpeechText
+    val ch = text.getOrNull(start)?.lowercaseChar()
+    val next = text.getOrNull(start + 1)?.lowercaseChar()
+    MainActivity.currentViseme = when {
+     ch == null -> -1
+     ch in listOf('p','b','m') -> 20
+     ch in listOf('f','v') -> 21
+     ch == 't' || ch == 'd' -> 23
+     ch == 'k' || ch == 'g' || ch == 'q' -> 24
+     ch == 'c' && next == 'h' || ch == 'j' || ch == 'x' -> 25
+     ch == 's' || ch == 'z' -> 26
+     ch == 'n' -> 27
+     ch == 'r' -> 28
+     ch == 'a' -> 29
+     ch == 'e' -> 30
+     ch == 'i' || ch == 'y' -> 31
+     ch == 'o' -> 32
+     ch == 'u' || ch == 'w' -> 33
+     ch == 'h' -> 22
+     else -> 11
+    }
+   }
+  })
   val hindiResult = tts?.setLanguage(Locale("hi", "IN"))
   if (hindiResult == TextToSpeech.LANG_MISSING_DATA || hindiResult == TextToSpeech.LANG_NOT_SUPPORTED) {
    tts?.setLanguage(Locale.getDefault())
@@ -100,6 +136,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
  }
  private fun speak(text: String) {
+  MainActivity.currentSpeechText = text
+  MainActivity.currentExpression = when {
+   Regex("\\b(haha|lol|great|wonderful|happy|love|awesome|khushi|maza)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "happy"
+   Regex("\\b(sorry|sad| दुख|udaas|afसोस|miss you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "sad"
+   Regex("\\b(wow|surprised|really|अरे|वाह)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "surprised"
+   Regex("\\b(angry|upset| नाराज़|गुस्सा)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "angry"
+   else -> "neutral"
+  }
+  MainActivity.currentViseme = 29
   val selectedLanguage = getSharedPreferences("ara_settings", 0).getString("language", "Hinglish") ?: "Hinglish"
   val locale = if (selectedLanguage == "English") Locale("en", "IN") else Locale("hi", "IN")
   val languageResult = tts?.setLanguage(locale)
@@ -153,6 +198,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
   @Volatile var pendingVoiceText: String? = null
   @Volatile var pendingVoiceError: String? = null
+  @Volatile var currentSpeechText: String = ""
+  @Volatile var currentViseme: Int = -1
+  @Volatile var currentExpression: String = "neutral"
  }
 }
 
@@ -495,6 +543,49 @@ private data class FilamentRenderHandle(
  val frameCallback: android.view.Choreographer.FrameCallback
 )
 
+private data class FacialMorphHandle(val instance: Int, val weights: FloatArray)
+
+private fun applyFacialMorphs(
+ engine: com.google.android.filament.Engine,
+ handles: List<FacialMorphHandle>,
+ activity: String,
+ frameTimeNanos: Long
+) {
+ if (handles.isEmpty()) return
+ val renderables = engine.renderableManager
+ val speaking = activity.equals("speaking", ignoreCase = true)
+ val expression = MainActivity.currentExpression
+ val timeMs = frameTimeNanos / 1_000_000L
+ for (handle in handles) {
+  val w = handle.weights
+  w.fill(0f)
+  when (expression) {
+   "happy" -> { w[12] = 0.72f; w[4] = 0.18f; w[5] = 0.18f; w[8] = 0.12f }
+   "sad" -> { w[13] = 0.62f; w[8] = 0.48f; w[6] = 0.12f; w[7] = 0.12f }
+   "surprised" -> { w[2] = 0.68f; w[3] = 0.68f; w[8] = 0.72f; w[11] = 0.22f }
+   "angry" -> { w[6] = 0.55f; w[7] = 0.55f; w[15] = 0.30f }
+   else -> { w[12] = 0.10f }
+  }
+  // Natural bilateral blink about every 4 seconds, with a short smooth closure.
+  val blinkPhase = (timeMs % 4100L).toFloat() / 4100f
+  val blink = when {
+   blinkPhase < 0.035f -> (blinkPhase / 0.035f).coerceIn(0f, 1f)
+   blinkPhase < 0.07f -> (1f - (blinkPhase - 0.035f) / 0.035f).coerceIn(0f, 1f)
+   else -> 0f
+  }
+  w[0] = blink
+  w[1] = blink
+  if (speaking) {
+   val supplied = MainActivity.currentViseme
+   val fallback = intArrayOf(29, 30, 31, 32, 33, 20, 21, 23, 27, 28)
+   val viseme = if (supplied in 20..33) supplied else fallback[((timeMs / 115L) % fallback.size).toInt()]
+   w[viseme] = if (viseme in 29..33) 0.82f else 0.62f
+   w[11] = if (viseme == 29 || viseme == 32) 0.48f else 0.22f
+  }
+  renderables.setMorphWeights(handle.instance, w, 0)
+ }
+}
+
 @Composable
 private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
  var modelLoaded by remember { mutableStateOf(false) }
@@ -536,13 +627,23 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var animationEpochNanos = 0L
      var lastActivity = currentActivity
      var renderFailureLogged = false
+     val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
 
      try {
       ctx.assets.open("ara.glb").use { stream ->
        val bytes = stream.readBytes()
        viewer.loadModelGlb(ByteBuffer.wrap(bytes))
-       check(viewer.asset != null) { "Filament could not parse ara.glb" }
+       val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse ara.glb" }
+       val renderableManager = viewer.engine.renderableManager
+       loadedAsset.renderableEntities.forEach { entity ->
+        val instance = renderableManager.getInstance(entity)
+        val targetCount = renderableManager.getMorphTargetCount(instance)
+        if (instance != 0 && targetCount >= 34) {
+         facialMorphHandles.add(FacialMorphHandle(instance, FloatArray(targetCount)))
+        }
+       }
+       Log.i("RacterAI", "Facial blend shapes ready on ${facialMorphHandles.size} renderable(s)")
        viewer.transformToUnitCube()
        modelLoaded = true
        modelError = null
@@ -584,6 +685,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          animator.applyAnimation(selectedAnimation, elapsed)
          animator.updateBoneMatrices()
         }
+        applyFacialMorphs(viewer.engine, facialMorphHandles, currentActivity, frameTimeNanos)
         viewer.render(frameTimeNanos)
        } catch (renderError: Throwable) {
         if (!renderFailureLogged) {
