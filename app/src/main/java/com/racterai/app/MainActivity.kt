@@ -1050,22 +1050,26 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        resources.loadResources(worldAsset)
        worldAsset.releaseSourceData()
 
-       // Preserve real-world proportions while placing the apartment floor at
-       // Oracle's feet and centring the living space around the existing wide shot.
+       // Centre the apartment around Ara's actual spawn point. The previous
+       // -4m Z offset placed most of the room behind the avatar/camera frustum,
+       // making the app look like a blank white studio even when the GLB loaded.
+       // Match the apartment floor to the normalized avatar's feet (y = -0.5).
        val bounds = worldAsset.boundingBox
        val center = bounds.center
        val halfExtent = bounds.halfExtent
        val floorY = center[1] - halfExtent[1]
        val worldScale = 0.72f
+       val worldFloorY = -0.5f
        val worldTransform = floatArrayOf(
         worldScale, 0f, 0f, 0f,
         0f, worldScale, 0f, 0f,
         0f, 0f, worldScale, 0f,
         -center[0] * worldScale,
-        -1.0f - floorY * worldScale,
-        -4.0f - center[2] * worldScale,
+        worldFloorY - floorY * worldScale,
+        -center[2] * worldScale,
         1f
        )
+       Log.i("RacterAI", "Home world bounds center=" + center.contentToString() + " halfExtent=" + halfExtent.contentToString() + " scale=" + worldScale)
        val transformManager = viewer.engine.transformManager
        transformManager.setTransform(transformManager.getInstance(worldAsset.root), worldTransform)
        viewer.scene.addEntities(worldAsset.entities)
