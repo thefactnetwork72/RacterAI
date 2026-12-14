@@ -71,6 +71,8 @@ private val Accent = Color(0xFFB8A2FF)
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  private var tts: TextToSpeech? = null
  private var recognizer: SpeechRecognizer? = null
+ @Volatile private var recognizerActive = false
+ @Volatile private var bargeInTriggered = false
  private var speechReady = false
  private var queuedSpeech: String? = null
  override fun onCreate(savedInstanceState: Bundle?) {
@@ -167,12 +169,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   if (result == TextToSpeech.ERROR) {
    audioState = "error"
    Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
+  } else {
+   // Keep the existing Android speech recognizer active during playback.
+   startListening()
   }
  }
- private fun stopVoice() { recognizer?.cancel(); tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
+ private fun stopVoice() { recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
-  // A single recognizer session is restarted by the Video Mode loop after each reply.
-  if (MainActivity.audioState == "input" || MainActivity.audioState == "output") return
+  // Reuse Android SpeechRecognizer during TTS so the user can interrupt Ara.
+  if (recognizerActive || MainActivity.audioState == "input") return
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
   }
@@ -181,41 +186,59 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    audioState = "error"
    return
   }
-  recognizer?.destroy()
-  audioState = "input"
+  if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this)
   pendingVoiceError = null
-  recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+  recognizer = recognizer?.also { sr ->
+   recognizerActive = true
+   bargeInTriggered = false
    sr.setRecognitionListener(object : RecognitionListener {
-    override fun onReadyForSpeech(params: Bundle?) { MainActivity.audioState = "input" }
-    override fun onBeginningOfSpeech() { MainActivity.audioState = "input" }
+    override fun onReadyForSpeech(params: Bundle?) {
+     if (MainActivity.audioState != "output") MainActivity.audioState = "input"
+    }
+    override fun onBeginningOfSpeech() {
+     if (!bargeInTriggered) {
+      bargeInTriggered = true
+      tts?.stop()
+     }
+     MainActivity.audioState = "input"
+    }
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
     override fun onError(error: Int) {
+     recognizerActive = false
+     if (MainActivity.audioState == "output") return
      MainActivity.audioState = "error"
      // No toast/beep: recoverable recognizer timeouts are retried silently by the live-session loop.
      pendingVoiceError = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Microphone permission is required." else null
     }
     override fun onResults(results: Bundle?) {
+     recognizerActive = false
      pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
      if (pendingVoiceText.isNullOrBlank()) {
-      // Silence/empty recognition is not a session-ending error; quietly reopen the mic.
-      MainActivity.audioState = "error"
+      if (MainActivity.audioState != "output") MainActivity.audioState = "error"
       pendingVoiceError = null
      } else MainActivity.audioState = "idle"
     }
-    override fun onPartialResults(partialResults: Bundle?) {}
+    override fun onPartialResults(partialResults: Bundle?) {
+     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+     if (!partial.isNullOrBlank() && !bargeInTriggered) {
+      bargeInTriggered = true
+      tts?.stop()
+      MainActivity.audioState = "input"
+     }
+    }
     override fun onEvent(eventType: Int, params: Bundle?) {}
    })
    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
    }
-   sr.startListening(intent)
+   try { sr.startListening(intent) } catch (_: Exception) { recognizerActive = false; MainActivity.audioState = "error" }
   }
  }
  override fun onDestroy() { stopVoice(); recognizer?.destroy(); tts?.shutdown(); super.onDestroy() }
