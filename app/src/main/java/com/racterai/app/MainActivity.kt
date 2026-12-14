@@ -108,20 +108,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     val next = text.getOrNull(start + 1)?.lowercaseChar()
     MainActivity.currentViseme = when {
      ch == null -> -1
-     ch in listOf('p','b','m') -> 20
-     ch in listOf('f','v') -> 21
-     ch == 't' || ch == 'd' -> 23
-     ch == 'k' || ch == 'g' || ch == 'q' -> 24
-     ch == 'c' && next == 'h' || ch == 'j' || ch == 'x' -> 25
-     ch == 's' || ch == 'z' -> 26
-     ch == 'n' -> 27
-     ch == 'r' -> 28
-     ch == 'a' -> 29
-     ch == 'e' -> 30
-     ch == 'i' || ch == 'y' -> 31
-     ch == 'o' -> 32
-     ch == 'u' || ch == 'w' -> 33
-     ch == 'h' -> 22
+     ch in listOf('p','b','m','प','ब','म') -> 20
+     ch in listOf('f','v','फ','व') -> 21
+     ch in listOf('t','d','ट','त','ड','द') -> 23
+     ch in listOf('k','g','q','क','ख','ग','घ') -> 24
+     ch in listOf('c','j','x','च','छ','ज','झ','श') -> 25
+     ch in listOf('s','z','स','ज़') -> 26
+     ch in listOf('n','न') -> 27
+     ch in listOf('r','र') -> 28
+     ch in listOf('a','अ','आ') -> 29
+     ch in listOf('e','ए','ऐ') -> 30
+     ch in listOf('i','y','इ','ई') -> 31
+     ch in listOf('o','ओ','औ') -> 32
+     ch in listOf('u','w','उ','ऊ') -> 33
+     ch in listOf('h','थ','ध') -> 22
      else -> 11
     }
    }
@@ -137,11 +137,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  }
  private fun speak(text: String) {
   MainActivity.currentSpeechText = text
+  val lowerReply = text.lowercase(Locale.ROOT)
   MainActivity.currentExpression = when {
-   Regex("\\b(haha|lol|great|wonderful|happy|love|awesome|khushi|maza)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "happy"
-   Regex("\\b(sorry|sad| दुख|udaas|afसोस|miss you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "sad"
-   Regex("\\b(wow|surprised|really|अरे|वाह)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "surprised"
-   Regex("\\b(angry|upset| नाराज़|गुस्सा)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "angry"
+   listOf("haha","lol","great","wonderful","happy","love","awesome","khushi","maza","खुश","हँस","मुस्कुरा").any { lowerReply.contains(it) } -> "happy"
+   listOf("sorry","sad","dukh","udaas","miss you","दुख","उदास","अफसोस","माफ").any { lowerReply.contains(it) } -> "sad"
+   listOf("wow","surprised","really","अरे","वाह","सच में","हैरान").any { lowerReply.contains(it) } -> "surprised"
+   listOf("angry","upset","naraz","गुस्सा","नाराज़").any { lowerReply.contains(it) } -> "angry"
    else -> "neutral"
   }
   MainActivity.currentViseme = 29
