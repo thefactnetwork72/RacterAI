@@ -670,34 +670,29 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  val user = userMessage.lowercase(Locale.ROOT)
  val answer = reply.lowercase(Locale.ROOT)
  val combined = "$user $answer"
- val sadUser = listOf("sad", "upset", "lonely", "depressed", "dukhi", "udaas", "pareshan", "दुखी", "उदास", "अकेला", "परेशान", "रो रहा", "रो रही")
-  .any { user.contains(it) }
- val laughing = listOf("haha", "hahaha", "lol", "😂", "🤣", " मज़ाक", "joke", "funny", "हँसी", "मजाक")
-  .any { combined.contains(it) }
- val greeting = listOf("hello", "hi ", "hey", "good morning", "good evening", "namaste", "नमस्ते", "सुप्रभात")
-  .any { user.contains(it) }
- val celebration = listOf("congrat", "well done", "you did it", "शाबाश", "बधाई", "मुबारक", "🎉")
-  .any { combined.contains(it) }
- val surprise = listOf("wow", "really?", "seriously", "unbelievable", "अरे वाह", "सच में", "हैरान", "चौंक")
-  .any { combined.contains(it) }
- val explanation = listOf("because", "here is how", "here's how", "step 1", "first,", "iska matlab", "इसका मतलब", "क्योंकि", "ऐसे करें")
-  .any { answer.contains(it) }
-
+ val sadUser = listOf("sad", "upset", "lonely", "depressed", "dukhi", "udaas", "pareshan", "दुखी", "उदास", "अकेला", "परेशान", "रो रहा", "रो रही").any { user.contains(it) }
+ val laughing = listOf("haha", "hahaha", "lol", "😂", "🤣", "joke", "funny", "हँसी", "मजाक", "मज़ाक", "हंस").any { combined.contains(it) }
+ val greeting = listOf("hello", "hi ", "hey", "good morning", "good evening", "namaste", "नमस्ते", "सुप्रभात", "कैसी हो", "कैसे हो").any { user.contains(it) }
+ val farewell = listOf("goodbye", "bye", "see you", "take care", "शुभ रात्रि", "अलविदा", "फिर मिलेंगे").any { user.contains(it) }
+ val gratitude = listOf("thank", "thanks", "धन्यवाद", "शुक्रिया", "आभारी").any { user.contains(it) }
+ val celebration = listOf("congrat", "well done", "you did it", "शाबाश", "बधाई", "मुबारक", "🎉", "जीत गया", "सफल").any { combined.contains(it) }
+ val surprise = listOf("wow", "really?", "seriously", "unbelievable", "अरे वाह", "सच में", "हैरान", "चौंक").any { combined.contains(it) }
+ val explanation = listOf("because", "here is how", "here's how", "step 1", "first,", "iska matlab", "इसका मतलब", "क्योंकि", "ऐसे करें", "for example", "उदाहरण").any { answer.contains(it) }
+ val apology = listOf("sorry", "apolog", "my mistake", "माफ़", "माफी", "अफसोस", "दुख").any { answer.contains(it) }
  return when {
   sadUser -> ConversationBehavior("comforting", "sad")
   laughing -> ConversationBehavior("laughing", "happy")
   celebration -> ConversationBehavior("celebrating", "happy")
   greeting -> ConversationBehavior("greeting", "happy")
+  farewell -> ConversationBehavior("farewell", "happy")
+  gratitude -> ConversationBehavior("appreciating", "happy")
   surprise -> ConversationBehavior("reacting", "surprised")
   explanation -> ConversationBehavior("explaining", "neutral")
-  listOf("sorry", "apolog", "my mistake", "माफ़", "माफी", "अफसोस", "दुख").any { answer.contains(it) } ->
-   ConversationBehavior("comforting", "sad")
-  listOf("happy", "glad", "wonderful", "awesome", "खुश", "बहुत अच्छा", "शानदार", "बढ़िया").any { answer.contains(it) } ->
-   ConversationBehavior("speaking", "happy")
+  apology -> ConversationBehavior("comforting", "sad")
+  listOf("happy", "glad", "wonderful", "awesome", "खुश", "बहुत अच्छा", "शानदार", "बढ़िया").any { answer.contains(it) } -> ConversationBehavior("speaking", "happy")
   else -> ConversationBehavior("speaking", "neutral")
  }
 }
-
 
 private fun applyFacialMorphs(
  engine: com.google.android.filament.Engine,
@@ -708,8 +703,14 @@ private fun applyFacialMorphs(
  if (handles.isEmpty()) return
  val renderables = engine.renderableManager
  val speaking = activity.startsWith("speaking", ignoreCase = true)
- val expression = MainActivity.currentExpression
  val timeMs = frameTimeNanos / 1_000_000L
+ val normalizedActivity = activity.lowercase(Locale.ROOT)
+ val activityKey = normalizedActivity.substringAfter("speaking_", normalizedActivity)
+ val expression = when (activityKey) {
+  "listening" -> "listening"
+  "thinking" -> "thinking"
+  else -> MainActivity.currentExpression
+ }
  for (handle in handles) {
   val w = handle.weights
   w.fill(0f)
@@ -718,6 +719,8 @@ private fun applyFacialMorphs(
    "sad" -> { w[13] = 0.62f; w[8] = 0.48f; w[6] = 0.12f; w[7] = 0.12f }
    "surprised" -> { w[2] = 0.68f; w[3] = 0.68f; w[8] = 0.72f; w[11] = 0.22f }
    "angry" -> { w[6] = 0.55f; w[7] = 0.55f; w[15] = 0.30f }
+   "listening" -> { w[12] = 0.22f; w[4] = 0.08f; w[5] = 0.08f }
+   "thinking" -> { w[6] = 0.12f; w[7] = 0.12f; w[12] = 0.08f }
    else -> { w[12] = 0.10f }
   }
   // Natural bilateral blink about every 4 seconds, with a short smooth closure.
@@ -845,23 +848,18 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          val activityKey = currentActivity.lowercase(Locale.ROOT)
          val actionKey = activityKey.substringAfter("speaking_", "speaking")
          val keywords = when (actionKey) {
-          "greeting" -> listOf("wave", "hello", "greet", "talk", "speak")
-          "laughing" -> listOf("laugh", "giggle", "happy", "smile")
-          "comforting" -> listOf("comfort", "reassure", "listen", "nod", "talk", "speak")
-          "celebrating" -> listOf("celebrat", "cheer", "dance", "happy", "wave")
-          "explaining" -> listOf("explain", "gesture", "point", "talk", "speak")
-          "reacting" -> listOf("surpris", "react", "talk", "speak")
-          "speaking" -> listOf("talk", "speak", "conversation")
-          "listening" -> listOf("listen", "attentive", "nod")
-          "thinking" -> listOf("think", "ponder")
-          else -> listOf("idle", "stand", "rest")
-         }
-         var selectedAnimation = -1
-         for (index in 0 until animator.animationCount) {
-          val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-          if (keywords.any { animationName.contains(it) }) {
-           selectedAnimation = index
-           break
+           "greeting" -> listOf("wave", "hello", "greet", "greeting", "welcome", "talk", "speak")
+           "farewell" -> listOf("wave", "bye", "farewell", "goodbye", "talk", "speak")
+           "appreciating" -> listOf("thank", "appreciat", "nod", "smile", "happy", "talk", "speak")
+           "laughing" -> listOf("laugh", "giggle", "chuckle", "happy", "smile")
+           "comforting" -> listOf("comfort", "reassure", "sympathy", "listen", "nod", "talk", "speak")
+           "celebrating" -> listOf("celebrat", "cheer", "dance", "happy", "wave", "clap")
+           "explaining" -> listOf("explain", "gesture", "point", "present", "talk", "speak")
+           "reacting" -> listOf("surpris", "react", "astonish", "talk", "speak")
+           "speaking" -> listOf("talk", "speak", "conversation")
+           "listening" -> listOf("listen", "attentive", "nod", "idle", "stand", "rest")
+           "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
+           else -> listOf("idle", "stand", "rest")
           }
          }
          // If this model has no clip for the requested action, return to a named
