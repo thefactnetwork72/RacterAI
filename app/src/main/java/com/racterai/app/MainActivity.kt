@@ -680,7 +680,7 @@ private data class FilamentRenderHandle(
 
 private data class HomeAvatarMotion(val rootInstance: Int, val baseTransform: FloatArray)
 
-private data class HomePropMotion(val name: String, val instance: Int, val baseTransform: FloatArray, val activity: String)
+private data class HomePropMotion(val name: String, val entity: Int, val baseParent: Int, val baseTransform: FloatArray, val activity: String, var attached: Boolean = false)
 
 private data class FilamentEnvironmentHandle(
  val assetLoader: AssetLoader,
@@ -945,6 +945,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var homeMotionStartNanos = 0L
      var homeMotionActive = false
      val homePropMotions = mutableListOf<HomePropMotion>()
+     var rightHandEntity = 0
+     var leftHandEntity = 0
      val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
 
@@ -968,6 +970,17 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
        val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
        homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
+
+       val avatarNames = loadedAsset.entities.map { entity ->
+        entity to loadedAsset.getName(entity).lowercase(Locale.ROOT)
+       }
+       rightHandEntity = avatarNames.firstOrNull { (_, node) ->
+        node.contains("righthand") || node.contains("right_hand") || node.contains("hand_r")
+       }?.first ?: 0
+       leftHandEntity = avatarNames.firstOrNull { (_, node) ->
+        node.contains("lefthand") || node.contains("left_hand") || node.contains("hand_l")
+       }?.first ?: 0
+       Log.i("RacterAI", "Hand grip bones discovered: " + (rightHandEntity != 0) + "/" + (leftHandEntity != 0))
        modelLoaded = true
        modelError = null
        Log.i("RacterAI", "Ara female preset GLB loaded: ${bytes.size} bytes")
@@ -1025,7 +1038,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          if (match != null) {
           val instance = transformManager.getInstance(entity)
           if (instance != 0) homePropMotions.add(HomePropMotion(
-           nodeName, instance, transformManager.getTransform(instance, FloatArray(16)), match.second
+           nodeName, entity, transformManager.getParent(instance), transformManager.getTransform(instance, FloatArray(16)), match.second
           ))
          }
         }
@@ -1068,15 +1081,27 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          if (travel >= 1f) homeMotionActive = false
         }
         val isWalkingToActivity = homeMotionActive && destinationKey != "idle"
+
+         val propTransformManager = viewer.engine.transformManager
          homePropMotions.forEach { prop ->
-          val active = destinationKey == prop.activity && !isWalkingToActivity
-          val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f).coerceAtLeast(0f)
-          val lift = if (active) (kotlin.math.sin(elapsed * 2.4f).coerceAtLeast(0f) * 0.075f) else 0f
-          val transform = prop.baseTransform.copyOf()
-          transform[13] += lift
-          viewer.engine.transformManager.setTransform(prop.instance, transform)
+          val shouldHold = destinationKey == prop.activity && !isWalkingToActivity
+          if (shouldHold != prop.attached) {
+           val handEntity = if (prop.activity in setOf("making_tea", "serving", "cooking", "setting_table", "reading", "gardening")) rightHandEntity else leftHandEntity
+           if (handEntity != 0) {
+            val propInstance = propTransformManager.getInstance(prop.entity)
+            val parentEntity = if (shouldHold) handEntity else prop.baseParent
+            val parentInstance = if (parentEntity != 0) propTransformManager.getInstance(parentEntity) else 0
+            propTransformManager.setParent(propInstance, parentInstance)
+            val local = if (shouldHold) floatArrayOf(
+             1f,0f,0f,0f, 0f,1f,0f,0f, 0f,0f,1f,0f, 0f,0f,0.08f,1f
+            ) else prop.baseTransform.copyOf()
+            propTransformManager.setTransform(propTransformManager.getInstance(prop.entity), local)
+            prop.attached = shouldHold
+            Log.i("RacterAI", if (shouldHold) "Prop attached to hand: " + prop.name else "Prop released: " + prop.name)
+           }
+          }
          }
-        val animator = viewer.animator
+val animator = viewer.animator
         if (animator != null && animator.animationCount > 0) {
          val keywords = if (isWalkingToActivity) listOf("walk", "walking", "locomotion", "move") else when (actionKey) {
            "greeting" -> listOf("wave", "hello", "greet", "greeting", "welcome", "talk", "speak")
