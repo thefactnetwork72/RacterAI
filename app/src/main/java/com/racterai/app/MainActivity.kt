@@ -259,10 +259,16 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val history = chat.takeLast(12)
    val answer = askCohere(apiKey, personality, language, history, videoMode)
    chat = chat + ("Ara" to answer)
+   val behavior = deriveConversationBehavior(message, answer)
    if (videoMode && speakerOn) {
-    avatarActivity = "speaking"
+    avatarActivity = "speaking_" + behavior.activity
     onSpeak(answer)
-   } else avatarActivity = "idle"
+    // Keep the conversational expression selected from both sides of the exchange.
+    MainActivity.currentExpression = behavior.expression
+   } else {
+    avatarActivity = "idle"
+    MainActivity.currentExpression = behavior.expression
+   }
 
    // When image generation is enabled, attach a contextual image to every AI reply.
    // The generated prompt is used internally and is never added to the visible chat.
@@ -546,6 +552,45 @@ private data class FilamentRenderHandle(
 
 private data class FacialMorphHandle(val instance: Int, val weights: FloatArray)
 
+private data class ConversationBehavior(val activity: String, val expression: String)
+
+/**
+ * Lightweight offline behavior selection from the user's message and Ara's reply.
+ * The animation player still verifies that the GLB actually contains a matching clip.
+ */
+private fun deriveConversationBehavior(userMessage: String, reply: String): ConversationBehavior {
+ val user = userMessage.lowercase(Locale.ROOT)
+ val answer = reply.lowercase(Locale.ROOT)
+ val combined = "$user $answer"
+ val sadUser = listOf("sad", "upset", "lonely", "depressed", "dukhi", "udaas", "pareshan", "दुखी", "उदास", "अकेला", "परेशान", "रो रहा", "रो रही")
+  .any { user.contains(it) }
+ val laughing = listOf("haha", "hahaha", "lol", "😂", "🤣", " मज़ाक", "joke", "funny", "हँसी", "मजाक")
+  .any { combined.contains(it) }
+ val greeting = listOf("hello", "hi ", "hey", "good morning", "good evening", "namaste", "नमस्ते", "सुप्रभात")
+  .any { user.contains(it) }
+ val celebration = listOf("congrat", "well done", "you did it", "शाबाश", "बधाई", "मुबारक", "🎉")
+  .any { combined.contains(it) }
+ val surprise = listOf("wow", "really?", "seriously", "unbelievable", "अरे वाह", "सच में", "हैरान", "चौंक")
+  .any { combined.contains(it) }
+ val explanation = listOf("because", "here is how", "here's how", "step 1", "first,", "iska matlab", "इसका मतलब", "क्योंकि", "ऐसे करें")
+  .any { answer.contains(it) }
+
+ return when {
+  sadUser -> ConversationBehavior("comforting", "sad")
+  laughing -> ConversationBehavior("laughing", "happy")
+  celebration -> ConversationBehavior("celebrating", "happy")
+  greeting -> ConversationBehavior("greeting", "happy")
+  surprise -> ConversationBehavior("reacting", "surprised")
+  explanation -> ConversationBehavior("explaining", "neutral")
+  listOf("sorry", "apolog", "my mistake", "माफ़", "माफी", "अफसोस", "दुख").any { answer.contains(it) } ->
+   ConversationBehavior("comforting", "sad")
+  listOf("happy", "glad", "wonderful", "awesome", "खुश", "बहुत अच्छा", "शानदार", "बढ़िया").any { answer.contains(it) } ->
+   ConversationBehavior("speaking", "happy")
+  else -> ConversationBehavior("speaking", "neutral")
+ }
+}
+
+
 private fun applyFacialMorphs(
  engine: com.google.android.filament.Engine,
  handles: List<FacialMorphHandle>,
@@ -554,7 +599,7 @@ private fun applyFacialMorphs(
 ) {
  if (handles.isEmpty()) return
  val renderables = engine.renderableManager
- val speaking = activity.equals("speaking", ignoreCase = true)
+ val speaking = activity.startsWith("speaking", ignoreCase = true)
  val expression = MainActivity.currentExpression
  val timeMs = frameTimeNanos / 1_000_000L
  for (handle in handles) {
@@ -690,19 +735,34 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         val animator = viewer.animator
         if (animator != null && animator.animationCount > 0) {
          val activityKey = currentActivity.lowercase(Locale.ROOT)
-         val keywords = when (activityKey) {
+         val actionKey = activityKey.substringAfter("speaking_", "speaking")
+         val keywords = when (actionKey) {
+          "greeting" -> listOf("wave", "hello", "greet", "talk", "speak")
+          "laughing" -> listOf("laugh", "giggle", "happy", "smile")
+          "comforting" -> listOf("comfort", "reassure", "listen", "nod", "talk", "speak")
+          "celebrating" -> listOf("celebrat", "cheer", "dance", "happy", "wave")
+          "explaining" -> listOf("explain", "gesture", "point", "talk", "speak")
+          "reacting" -> listOf("surpris", "react", "talk", "speak")
           "speaking" -> listOf("talk", "speak", "conversation")
-          "listening" -> listOf("listen", "attentive")
+          "listening" -> listOf("listen", "attentive", "nod")
           "thinking" -> listOf("think", "ponder")
           else -> listOf("idle", "stand", "rest")
          }
-         var selectedAnimation = 0
+         var selectedAnimation = -1
          for (index in 0 until animator.animationCount) {
           val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
           if (keywords.any { animationName.contains(it) }) {
            selectedAnimation = index
            break
           }
+         }
+         // If this model has no clip for the requested action, return to a named
+         // idle/standing clip instead of blindly replaying animation zero.
+         if (selectedAnimation < 0) {
+          selectedAnimation = (0 until animator.animationCount).firstOrNull { index ->
+           val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
+           listOf("idle", "stand", "rest").any { name.contains(it) }
+          } ?: 0
          }
          if (lastActivity != currentActivity || animationEpochNanos == 0L) {
           lastActivity = currentActivity
@@ -715,7 +775,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         }
         // Talking uses a cinematic close-up; listening, thinking, idle and
         // every activity use the original full-character wide framing.
-        val wantsCloseCamera = currentActivity.equals("speaking", ignoreCase = true)
+        val wantsCloseCamera = currentActivity.startsWith("speaking", ignoreCase = true)
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
