@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
    android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
   tts = TextToSpeech(this, this)
-  setContent { AraHome({ speak(it) }, { startListening() }, { stopVoice() }) }
+  setContent { AraHome({ speak(it) }, { startListening() }, { stopVoice() }, { stopSpeechOutput() }) }
  }
  override fun onInit(status: Int) {
   speechReady = status == TextToSpeech.SUCCESS
@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    startListening()
   }
  }
+ private fun stopSpeechOutput() { tts?.stop(); currentViseme = -1; currentExpression = "neutral"; if (!recognizerActive) audioState = "idle" }
  private fun stopVoice() { recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
   // Reuse Android SpeechRecognizer during TTS so the user can interrupt Ara.
@@ -258,7 +259,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 }
 
 @Composable
-private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () -> Unit) {
+private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () -> Unit, onMuteOutput: () -> Unit) {
  val context = androidx.compose.ui.platform.LocalContext.current
  val prefs = remember { context.getSharedPreferences("ara_settings", 0) }
  var name by remember { mutableStateOf(prefs.getString("display_name", "You") ?: "You") }
@@ -423,7 +424,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      Spacer(Modifier.weight(1f))
      if (chat.isNotEmpty()) {
       val lastReply = chat.lastOrNull { it.first == "Ara" }?.second ?: ""
-      if (lastReply.isNotBlank()) {
+      if (lastReply.isNotBlank() && !lastReply.startsWith("IMAGE_FILE:")) {
        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(panelBg.copy(alpha = .92f)).padding(14.dp)) {
         Text("ARA  •  LIVE", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(5.dp))
@@ -440,7 +441,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       }
       ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
        speakerOn = !speakerOn
-       if (!speakerOn) { onStop(); avatarActivity = "idle" }
+       if (!speakerOn) { onMuteOutput(); avatarActivity = if (micOn) "listening" else "idle" }
       }
       ControlButton(Icons.Default.CallEnd, "End call", false, true) {
        onStop(); micOn = false; avatarActivity = "idle"; videoMode = false
