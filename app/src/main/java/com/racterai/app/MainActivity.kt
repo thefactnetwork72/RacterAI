@@ -207,34 +207,32 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   busy = true
   avatarActivity = "thinking"
   scope.launch {
-   val wantsImage = imageGenerationEnabled && Regex("(generate|create|draw|make|banao|बनाओ|बना दो|तस्वीर|चित्र)\\s*(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra|तस्वीर|चित्र)?|(?:image|picture|photo|tasveer|तस्वीर|चित्र)\\s*(banao|बनाओ|बना दो)", RegexOption.IGNORE_CASE).containsMatchIn(message)
+   val history = chat.takeLast(12)
+   val answer = askCohere(apiKey, personality, language, history)
+   chat = chat + ("Ara" to answer)
+   if (videoMode && speakerOn) {
+    avatarActivity = "speaking"
+    onSpeak(answer)
+   } else avatarActivity = "idle"
+
+   // When image generation is enabled, attach a contextual image to every AI reply.
+   // The generated prompt is used internally and is never added to the visible chat.
+   val wantsImage = imageGenerationEnabled || Regex("(generate|create|draw|make|banao|बनाओ|बना दो|तस्वीर|चित्र)\\s*(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra|तस्वीर|चित्र)?|(?:image|picture|photo|tasveer|तस्वीर|चित्र)\\s*(banao|बनाओ|बना दो)", RegexOption.IGNORE_CASE).containsMatchIn(message)
    if (wantsImage) {
-    val transcript = chat.takeLast(8).joinToString("\n") { it.first + ": " + it.second }
+    val transcript = (history + ("Ara" to answer)).takeLast(10).joinToString("\n") { it.first + ": " + it.second }
     val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
     val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
     if (imagePath != null) {
      chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
-     if (videoMode && speakerOn) onSpeak("Image taiyar hai.")
     } else {
-     val error = if (apiKey.isBlank()) "Image banane se pehle Settings mein Cohere API key add karo. Cohere image prompt taiyar karta hai." else "Image prompt ya free image generation fail ho gayi. Internet check karke dobara try karo."
+     val error = if (apiKey.isBlank()) "Image ke liye Settings mein Cohere API key add karo." else "Image generate nahi ho payi. Internet check karke dobara try karo."
      chat = chat + ("Ara" to error)
-     if (videoMode && speakerOn) onSpeak(error)
     }
+   }
+   busy = false
+   if (videoMode && speakerOn) {
+    delay((answer.length * 55L).coerceIn(1800L, 12000L))
     avatarActivity = "idle"
-    busy = false
-   } else {
-    val history = chat.takeLast(12)
-    val answer = askCohere(apiKey, personality, language, history)
-    chat = chat + ("Ara" to answer)
-    if (videoMode && speakerOn) {
-     avatarActivity = "speaking"
-     onSpeak(answer)
-    } else avatarActivity = "idle"
-    busy = false
-    if (videoMode && speakerOn) {
-     delay((answer.length * 55L).coerceIn(1800L, 12000L))
-     avatarActivity = "idle"
-    }
    }
   }
  }
