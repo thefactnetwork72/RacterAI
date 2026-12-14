@@ -277,6 +277,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var showSettings by remember { mutableStateOf(false) }
  var showProfile by remember { mutableStateOf(false) }
  var videoMode by remember { mutableStateOf(false) }
+ var voiceMode by remember { mutableStateOf(false) }
  var micOn by remember { mutableStateOf(false) }
  var micAudioState by remember { mutableStateOf("idle") }
  var speakerOn by remember { mutableStateOf(true) }
@@ -315,7 +316,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val answer = askCohere(apiKey, personality, language, history, videoMode)
    chat = chat + ("Ara" to answer)
    val behavior = deriveConversationBehavior(message, answer)
-   if (videoMode && speakerOn) {
+   if ((videoMode || voiceMode) && speakerOn) {
     avatarActivity = "speaking_" + behavior.activity
     onSpeak(answer)
     // Keep the conversational expression selected from both sides of the exchange.
@@ -355,7 +356,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     avatarActivity = "idle"
     micAudioState = "error"
     Toast.makeText(context, voiceError, Toast.LENGTH_LONG).show()
-   } else if (MainActivity.audioState == "error" && micOn && videoMode) {
+   } else if (MainActivity.audioState == "error" && micOn && (videoMode || voiceMode)) {
     // Brief visual error pulse, then silently resume listening.
     delay(700)
     if (MainActivity.audioState == "error") MainActivity.audioState = "idle"
@@ -370,7 +371,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // Keep the live-call switch enabled for the whole conversation. Android's
    // SpeechRecognizer is turn-based, so reopen it after each completed turn;
    // this is automatic and never asks the user to tap the mic again.
-   if (videoMode && micOn && !busy && MainActivity.audioState == "idle" &&
+   if ((videoMode || voiceMode) && micOn && !busy && MainActivity.audioState == "idle" &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
     avatarActivity = "listening"
     onListen()
@@ -462,7 +463,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text(name.ifBlank { "You" }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text("Chat mode", color = secondaryText, fontSize = 11.sp)
+        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (micAudioState == "output") "Voice mode • Speaking…" else "Voice mode • Listening…" } else "Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = {
@@ -509,7 +510,17 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       }
      }
      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(panelBg).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-      AudioMicButton(micAudioState) { permission.launch(Manifest.permission.RECORD_AUDIO) }
+      AudioMicButton(micAudioState) {
+        if (voiceMode && micOn) {
+         voiceMode = false; micOn = false; onStop(); avatarActivity = "idle"
+        } else {
+         MainActivity.pendingVoiceText = null
+         MainActivity.pendingVoiceError = null
+         MainActivity.audioState = "idle"
+         voiceMode = true; micOn = true; avatarActivity = "listening"
+         permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+       }
       BasicTextField(
        value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
        textStyle = TextStyle(color = primaryText, fontSize = 15.sp),
