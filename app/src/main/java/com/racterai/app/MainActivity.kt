@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  private var recognizer: SpeechRecognizer? = null
  @Volatile private var recognizerActive = false
  @Volatile private var bargeInTriggered = false
+ @Volatile private var recognizerGeneration = 0
  private var speechReady = false
  private var queuedSpeech: String? = null
  override fun onCreate(savedInstanceState: Bundle?) {
@@ -160,25 +161,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   val locale = if (selectedLanguage == "English") Locale("en", "IN") else Locale("hi", "IN")
   val languageResult = tts?.setLanguage(locale)
   if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.getDefault())
-  // Mark output before queuing TTS so the live listener cannot restart in the
-  // small gap before Android reports UtteranceProgressListener.onStart().
+  // Half-duplex turn-taking: never keep SpeechRecognizer active while TTS speaks.
+  // Cancel the current recognition session and invalidate any late callbacks.
+  recognizerGeneration++
+  recognizer?.cancel()
+  recognizerActive = false
+  bargeInTriggered = false
   audioState = "output"
   if (!speechReady) { queuedSpeech = text; return }
   val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH,
    Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }, "ara_reply")
   if (result == TextToSpeech.ERROR) {
    audioState = "error"
+   currentViseme = -1
    Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
-  } else {
-   // Keep the existing Android speech recognizer active during playback.
-   startListening()
   }
  }
  private fun stopSpeechOutput() { tts?.stop(); currentViseme = -1; currentExpression = "neutral"; if (!recognizerActive) audioState = "idle" }
  private fun stopVoice() { recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
-  // Reuse Android SpeechRecognizer during TTS so the user can interrupt Ara.
-  if (recognizerActive || MainActivity.audioState == "input") return
+  // Recognition is strictly paused during AI speech to prevent TTS from
+  // being cut off by microphone callbacks or the live-session retry loop.
+  if (recognizerActive || MainActivity.audioState == "input" || MainActivity.audioState == "output") return
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
   }
@@ -189,24 +193,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
   if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this)
   pendingVoiceError = null
+  val sessionId = ++recognizerGeneration
   recognizer = recognizer?.also { sr ->
    recognizerActive = true
    bargeInTriggered = false
    sr.setRecognitionListener(object : RecognitionListener {
     override fun onReadyForSpeech(params: Bundle?) {
+     if (sessionId != recognizerGeneration) return
      if (MainActivity.audioState != "output") MainActivity.audioState = "input"
     }
     override fun onBeginningOfSpeech() {
-     if (!bargeInTriggered) {
-      bargeInTriggered = true
-      tts?.stop()
-     }
+     if (sessionId != recognizerGeneration || MainActivity.audioState == "output") return
      MainActivity.audioState = "input"
     }
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
     override fun onError(error: Int) {
+     if (sessionId != recognizerGeneration) return
      recognizerActive = false
      if (MainActivity.audioState == "output") return
      MainActivity.audioState = "error"
@@ -214,6 +218,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
      pendingVoiceError = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Microphone permission is required." else null
     }
     override fun onResults(results: Bundle?) {
+     if (sessionId != recognizerGeneration) return
      recognizerActive = false
      pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
      if (pendingVoiceText.isNullOrBlank()) {
@@ -222,12 +227,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
      } else MainActivity.audioState = "idle"
     }
     override fun onPartialResults(partialResults: Bundle?) {
-     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-     if (!partial.isNullOrBlank() && !bargeInTriggered) {
-      bargeInTriggered = true
-      tts?.stop()
-      MainActivity.audioState = "input"
-     }
+     if (sessionId != recognizerGeneration || MainActivity.audioState == "output") return
+     // Partial speech is only collected while Ara is listening; it never interrupts TTS.
     }
     override fun onEvent(eventType: Int, params: Bundle?) {}
    })
@@ -239,7 +240,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
    }
-   try { sr.startListening(intent) } catch (_: Exception) { recognizerActive = false; MainActivity.audioState = "error" }
+   try { sr.startListening(intent) } catch (_: Exception) {
+    if (sessionId == recognizerGeneration) {
+     recognizerActive = false
+     MainActivity.audioState = "error"
+    }
+   }
   }
  }
  override fun onDestroy() { stopVoice(); recognizer?.destroy(); tts?.shutdown(); super.onDestroy() }
