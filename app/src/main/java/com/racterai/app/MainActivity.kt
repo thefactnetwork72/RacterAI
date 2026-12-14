@@ -89,14 +89,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  private var queuedSpeech: String? = null
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
-  requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-  @Suppress("DEPRECATION")
-  window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
-   android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-   android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-   android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-   android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-   android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+  // Keep Android status/notification and navigation bars visible. Let the UI resize
+  // for keyboards and adapt naturally to portrait, landscape, and different screens.
+  window.decorView.systemUiVisibility = 0
+  window.statusBarColor = android.graphics.Color.rgb(16, 19, 27)
+  window.navigationBarColor = android.graphics.Color.rgb(16, 19, 27)
+  window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
   tts = TextToSpeech(this, this)
   setContent { AraHome({ speak(it) }, { startListening() }, { stopVoice() }, { stopSpeechOutput() }) }
  }
@@ -436,7 +434,13 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   )
  }
  MaterialTheme(colorScheme = appColorScheme) {
-  Box(Modifier.fillMaxSize().background(pageBg)) {
+  SideEffect {
+   window.statusBarColor = if (darkTheme) android.graphics.Color.rgb(16, 19, 27) else android.graphics.Color.rgb(245, 245, 247)
+   window.navigationBarColor = if (darkTheme) android.graphics.Color.rgb(16, 19, 27) else android.graphics.Color.rgb(245, 245, 247)
+   @Suppress("DEPRECATION")
+   window.decorView.systemUiVisibility = if (darkTheme) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+  }
+  Box(Modifier.fillMaxSize().background(pageBg).imePadding()) {
    if (videoMode) {
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
