@@ -685,7 +685,23 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  val surprise = listOf("wow", "really?", "seriously", "unbelievable", "अरे वाह", "सच में", "हैरान", "चौंक").any { combined.contains(it) }
  val explanation = listOf("because", "here is how", "here's how", "step 1", "first,", "iska matlab", "इसका मतलब", "क्योंकि", "ऐसे करें", "for example", "उदाहरण").any { answer.contains(it) }
  val apology = listOf("sorry", "apolog", "my mistake", "माफ़", "माफी", "अफसोस", "दुख").any { answer.contains(it) }
+ // Explicit domestic requests switch Ara into a homely activity state.
+ // The renderer will play a matching GLB clip when the model contains one.
+ val homelyActivity = when {
+  listOf("cooking", "cook ", "cook for", "kitchen", "making food", "prepare food", "khana banana", "खाना बनाना", "खाना बना", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
+  listOf("make tea", "making tea", "chai banana", "tea banana", "coffee banana", "चाय बनाना", "चाय बना", "कॉफी बनाना").any { user.contains(it) } -> "making_tea"
+  listOf("serve food", "serving food", "serve dinner", "serve breakfast", "food serve", "khana paroso", "खाना परोस", "खाना परोसना").any { user.contains(it) } -> "serving"
+  listOf("washing dishes", "wash dishes", "doing dishes", "bartan dhona", "बर्तन धो", "बर्तन साफ").any { user.contains(it) } -> "washing_dishes"
+  listOf("cleaning", "clean the room", "sweeping", "mopping", "jhaadu", "pocha", "सफाई", "झाड़ू", "पोछा", "कमरा साफ").any { user.contains(it) } -> "cleaning"
+  listOf("laundry", "washing clothes", "fold clothes", "kapde dhona", "कपड़े धो", "कपड़े तह", "कपड़े सुख").any { user.contains(it) } -> "laundry"
+  listOf("watering plants", "water the plants", "gardening", "plant care", "paudhe", "पौधों में पानी", "बागवानी", "पौधे सींच").any { user.contains(it) } -> "gardening"
+  listOf("reading a book", "read a book", "padh rahi", "पढ़ रही", "किताब पढ़").any { user.contains(it) } -> "reading"
+  listOf("relaxing", "sitting on sofa", "resting at home", "आराम कर", "सोफे पर बैठ").any { user.contains(it) } -> "relaxing"
+  listOf("setting the table", "set the table", "टेबल सजाना", "डाइनिंग टेबल").any { user.contains(it) } -> "setting_table"
+  else -> null
+ }
  return when {
+  homelyActivity != null -> ConversationBehavior(homelyActivity, if (homelyActivity == "relaxing" || homelyActivity == "reading") "neutral" else "happy")
   sadUser -> ConversationBehavior("comforting", "sad")
   laughing -> ConversationBehavior("laughing", "happy")
   celebration -> ConversationBehavior("celebrating", "happy")
@@ -863,6 +879,16 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
            "explaining" -> listOf("explain", "gesture", "point", "present", "talk", "speak")
            "reacting" -> listOf("surpris", "react", "astonish", "talk", "speak")
            "speaking" -> listOf("talk", "speak", "conversation")
+           "cooking" -> listOf("cook", "cooking", "kitchen", "prepare", "stir", "chop")
+           "making_tea" -> listOf("tea", "coffee", "pour", "kettle", "cup", "serve")
+           "serving" -> listOf("serve", "serving", "tray", "food", "plate", "carry")
+           "washing_dishes" -> listOf("dish", "wash", "washing", "scrub", "clean")
+           "cleaning" -> listOf("clean", "sweep", "mop", "dust", "broom")
+           "laundry" -> listOf("laundry", "wash", "fold", "clothes", "hang")
+           "gardening" -> listOf("garden", "water", "plant", "flower", "pot")
+           "reading" -> listOf("read", "reading", "book", "sit")
+           "relaxing" -> listOf("relax", "rest", "sit", "sofa", "idle")
+           "setting_table" -> listOf("table", "plate", "dining", "arrange", "set")
            "listening" -> listOf("listen", "attentive", "nod", "idle", "stand", "rest")
            "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
            else -> listOf("idle", "stand", "rest")
