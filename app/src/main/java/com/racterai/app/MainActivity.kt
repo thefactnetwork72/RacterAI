@@ -625,6 +625,33 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      }
 
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
+     // Save the exact initial ModelViewer framing so all non-speaking activities
+     // return to the same wide shot the app already used.
+     val camera = viewer.camera
+     val wideEye = camera.getPosition(null)
+     val wideForward = camera.getForwardVector(null)
+     val cameraUp = camera.getUpVector(null)
+     val wideCenter = doubleArrayOf(
+      wideEye[0] + wideForward[0],
+      wideEye[1] + wideForward[1],
+      wideEye[2] + wideForward[2]
+     )
+     // transformToUnitCube normalizes the character. This target and distance
+     // frame the face, shoulders and a small amount of upper torso in portrait.
+     val closeCenter = doubleArrayOf(0.0, 0.56, 0.0)
+     val closeDistance = 1.58
+     val closeEye = doubleArrayOf(
+      closeCenter[0] - wideForward[0] * closeDistance,
+      closeCenter[1] - wideForward[1] * closeDistance,
+      closeCenter[2] - wideForward[2] * closeDistance
+     )
+     var cameraTransitionStartNanos = 0L
+     var cameraTransitionActive = false
+     var lastCameraClose = false
+     var cameraFromEye = wideEye.copyOf()
+     var cameraFromCenter = wideCenter.copyOf()
+     var cameraToEye = wideEye.copyOf()
+     var cameraToCenter = wideCenter.copyOf()
      var animationEpochNanos = 0L
      var lastActivity = currentActivity
      var renderFailureLogged = false
@@ -685,6 +712,37 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f) % duration
          animator.applyAnimation(selectedAnimation, elapsed)
          animator.updateBoneMatrices()
+        }
+        // Talking uses a cinematic close-up; listening, thinking, idle and
+        // every activity use the original full-character wide framing.
+        val wantsCloseCamera = currentActivity.equals("speaking", ignoreCase = true)
+        if (wantsCloseCamera != lastCameraClose) {
+         val currentEye = camera.getPosition(null)
+         val currentForward = camera.getForwardVector(null)
+         cameraFromEye = currentEye.copyOf()
+         cameraFromCenter = doubleArrayOf(
+          currentEye[0] + currentForward[0],
+          currentEye[1] + currentForward[1],
+          currentEye[2] + currentForward[2]
+         )
+         cameraToEye = if (wantsCloseCamera) closeEye.copyOf() else wideEye.copyOf()
+         cameraToCenter = if (wantsCloseCamera) closeCenter.copyOf() else wideCenter.copyOf()
+         cameraTransitionStartNanos = frameTimeNanos
+         cameraTransitionActive = true
+         lastCameraClose = wantsCloseCamera
+        }
+        if (cameraTransitionActive) {
+         val linear = ((frameTimeNanos - cameraTransitionStartNanos) / 750_000_000.0).toFloat().coerceIn(0f, 1f)
+         // Smoothstep easing prevents abrupt zoom starts and stops.
+         val eased = linear * linear * (3f - 2f * linear)
+         val eye = DoubleArray(3) { i -> cameraFromEye[i] + (cameraToEye[i] - cameraFromEye[i]) * eased }
+         val center = DoubleArray(3) { i -> cameraFromCenter[i] + (cameraToCenter[i] - cameraFromCenter[i]) * eased }
+         camera.lookAt(
+          eye[0], eye[1], eye[2],
+          center[0], center[1], center[2],
+          cameraUp[0].toDouble(), cameraUp[1].toDouble(), cameraUp[2].toDouble()
+         )
+         if (linear >= 1f) cameraTransitionActive = false
         }
         applyFacialMorphs(viewer.engine, facialMorphHandles, currentActivity, frameTimeNanos)
         viewer.render(frameTimeNanos)
