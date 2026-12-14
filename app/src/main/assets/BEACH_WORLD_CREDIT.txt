@@ -1,0 +1,5 @@
+Beach World: Low Poly Beach Scene
+Source: Mint (mint.gg), Low Poly Beach Scene
+GLB source: https://cdn.mint.gg/owned-artifacts/25ace83e0db508ed3a3ec8f46b3c01576e655fd66b7a996753c5b4173ffc3010
+License: CC0 1.0 Universal (public domain dedication). Free to use, modify, and redistribute without attribution.
+Model: 19,486 triangles; one mesh; embedded textures.
