@@ -295,7 +295,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  }
  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
   if (granted) onListen() else {
-   micOn = false; avatarActivity = "idle"
+   micOn = false; voiceMode = false; videoMode = false; avatarActivity = "idle"
    micAudioState = "error"
    MainActivity.audioState = "error"
    Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
@@ -313,7 +313,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   avatarActivity = "thinking"
   scope.launch {
    val history = chat.takeLast(12)
-   val answer = askCohere(apiKey, personality, language, history, videoMode)
+   val answer = askCohere(apiKey, personality, language, history, videoMode || voiceMode)
    chat = chat + ("Ara" to answer)
    val behavior = deriveConversationBehavior(message, answer)
    if ((videoMode || voiceMode) && speakerOn) {
@@ -353,6 +353,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    if (!voiceError.isNullOrBlank()) {
     MainActivity.pendingVoiceError = null
     micOn = false
+    voiceMode = false; videoMode = false
     avatarActivity = "idle"
     micAudioState = "error"
     Toast.makeText(context, voiceError, Toast.LENGTH_LONG).show()
@@ -510,7 +511,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       }
      }
      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(panelBg).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-      AudioMicButton(micAudioState) {
+      AudioMicButton(micAudioState, voiceMode) {
         if (voiceMode && micOn) {
          voiceMode = false; micOn = false; onStop(); avatarActivity = "idle"
         } else {
@@ -623,15 +624,15 @@ private suspend fun generatePollinationsImage(prompt: String, cacheDir: java.io.
 }
 
 @Composable
-private fun AudioMicButton(audioState: String, onClick: () -> Unit) {
+private fun AudioMicButton(audioState: String, voiceMode: Boolean, onClick: () -> Unit) {
  val transition = rememberInfiniteTransition(label = "micInputPulse")
  val pulse by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "micInputAlpha")
- val active = audioState != "idle"
+ val active = voiceMode || audioState != "idle"
  val outline = when (audioState) {
   "input" -> Color(0xFF22C55E)
   "output" -> Color(0xFF3B82F6)
   "error" -> Color(0xFFEF4444)
-  else -> Color.Transparent
+  else -> if (voiceMode) Color(0xFF22C55E) else Color.Transparent
  }
  IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape)
   .background(MaterialTheme.colorScheme.surface.copy(alpha = .90f))
@@ -1011,7 +1012,7 @@ private suspend fun askCohere(apiKey: String, personality: String, language: Str
   connection.setRequestProperty("Authorization", "Bearer " + apiKey)
   connection.setRequestProperty("Content-Type", "application/json")
   val messages = JSONArray()
-   .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "." + if (videoMode) " In Video Chat, answer only the user’s latest message. Give only the actual response; do not add unnecessary greetings, filler, meta commentary, stage directions, action descriptions, speaker labels, sound effects, scripted dialogue, or extra closing lines. Do not invent any dialogue beyond the answer. Keep it natural and concise." else ""))
+   .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "." + if (videoMode) " In live voice or video conversation, answer only the user’s latest message. Give only the actual response; do not add unnecessary greetings, filler, meta commentary, stage directions, action descriptions, speaker labels, sound effects, scripted dialogue, or extra closing lines. Do not invent any dialogue beyond the answer. Keep it natural and concise." else ""))
   history.filterNot { it.second.startsWith("IMAGE_FILE:") }.forEach { (speaker, text) ->
    messages.put(JSONObject().put("role", if (speaker == "Ara") "assistant" else "user").put("content", text))
   }
