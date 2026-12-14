@@ -256,6 +256,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
   if (granted) onListen() else {
    micOn = false; avatarActivity = "idle"
+   micAudioState = "error"
+   MainActivity.audioState = "error"
    Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
   }
  }
