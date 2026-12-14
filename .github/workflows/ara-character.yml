@@ -1,4 +1,4 @@
-name: Generate Ara 3D Nurse Avatar and build APK
+name: Generate Ara 3D Female Executive Avatar and build APK
 on:
   push:
     branches: [main]
@@ -27,7 +27,7 @@ jobs:
           key: ara3d-data-${{ runner.os }}-${{ hashFiles('character/ara-homely.json') }}
           restore-keys: |
             ara3d-data-${{ runner.os }}-
-      - name: Generate Ara 3D nurse preset character
+      - name: Generate Ara 3D Female Executive preset character
         run: |
           npx -y ara3d@0.20.0 export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
           MODEL="$(find build/ara-character -type f -name '*.glb' -print -quit)"
@@ -62,7 +62,7 @@ jobs:
           cat > app/src/main/assets/ARA3D_CREDIT.txt <<'EOF'
           Character generated with Ara 3D Gen (https://ara3dgen.com/).
           Ara 3D Gen code is MIT-licensed; character data is based on CC0 MakeHuman assets.
-          Ara 3D Gen preset: The Nurse (renamed Ara).
+          Ara 3D Gen preset: The Female Executive (renamed Ara).
           Rigged GLB with idle/walk/run/emotes animations, facial expression blend shapes and speech visemes.
           EOF
       - name: Commit generated avatar
@@ -73,7 +73,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Generated avatar is unchanged."
           else
-            git commit -m "Generate Ara 3D Nurse preset character"
+            git commit -m "Generate Ara 3D Female Executive preset character"
             git push
           fi
       - uses: actions/setup-java@v4
