@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
      ch in listOf('t','d','ट','त','ड','द') -> 23
      ch in listOf('k','g','q','क','ख','ग','घ') -> 24
      ch in listOf('c','j','x','च','छ','ज','झ','श') -> 25
-     ch in listOf('s','z','स','ज़') -> 26
+     ch in listOf('s','z','स','ज') -> 26
      ch in listOf('n','न') -> 27
      ch in listOf('r','र') -> 28
      ch in listOf('a','अ','आ') -> 29
