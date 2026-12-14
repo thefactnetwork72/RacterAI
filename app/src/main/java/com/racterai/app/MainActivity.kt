@@ -422,16 +422,6 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
      Spacer(Modifier.weight(1f))
-     if (chat.isNotEmpty()) {
-      val lastReply = chat.lastOrNull { it.first == "Ara" }?.second ?: ""
-      if (lastReply.isNotBlank() && !lastReply.startsWith("IMAGE_FILE:")) {
-       Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(panelBg.copy(alpha = .92f)).padding(14.dp)) {
-        Text("ARA  •  LIVE", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(5.dp))
-        Text(lastReply, color = primaryText, fontSize = 14.sp)
-       }
-      }
-     }
      Spacer(Modifier.height(14.dp))
      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
       ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn, audioState = micAudioState) {
