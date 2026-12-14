@@ -338,7 +338,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val behavior = deriveConversationBehavior(message, answer)
    // Priority: what Ara's generated reply is about > the user's explicit request >
    // a light random homely action when the conversation gives no activity cue.
-   val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table")
+   val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table", "beach_walk", "beach_relaxing", "beach_volleyball", "beach_picnic", "beach_sunset")
    val selectedActivity = when {
     behavior.activity == "idle" -> "idle"
     behavior.activity in homeActivities -> behavior.activity
@@ -824,6 +824,11 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  // First inspect Ara's generated reply. This makes the character act on what
  // the AI is actually saying, even when the user's wording is not an activity command.
  val answerActivity = when {
+  listOf("walking on the beach", "beach walk", "strolling by the sea", "shoreline", "समुद्र किनारे टहल", "समुद्र तट पर चल").any { answer.contains(it) } -> "beach_walk"
+  listOf("relaxing on the beach", "sunbathing", "lying on the beach", "समुद्र किनारे आराम", "बीच पर आराम").any { answer.contains(it) } -> "beach_relaxing"
+  listOf("beach volleyball", "playing volleyball", "वॉलीबॉल").any { answer.contains(it) } -> "beach_volleyball"
+  listOf("beach picnic", "having a picnic", "समुद्र किनारे पिकनिक").any { answer.contains(it) } -> "beach_picnic"
+  listOf("watching the sunset", "beach sunset", "sunset by the sea", "समुद्र का सूर्यास्त", "सूर्यास्त देख").any { answer.contains(it) } -> "beach_sunset"
   listOf("cooking", "cook", "prepare food", "making food", "chopping", "stirring", "खाना बना", "खाना पका", "सब्जी काट", "रसोई").any { answer.contains(it) } -> "cooking"
   listOf("making tea", "make tea", "brewing tea", "pouring tea", "coffee", "chai", "चाय बना", "चाय डाल", "कॉफी").any { answer.contains(it) } -> "making_tea"
   listOf("serving food", "serve the food", "bringing the food", "serving dinner", "परोस", "खाना लगा").any { answer.contains(it) } -> "serving"
@@ -846,6 +851,11 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  val homelyActivity = when {
   listOf("stop that activity", "stop doing that", "stop cooking", "stop cleaning", "stop it", "come back", "bas karo", "ruk jao", "रुक जाओ", "बस करो", "अभी बंद करो", "काम बंद करो").any { user.contains(it) } -> "idle"
   answerActivity != null -> answerActivity
+  listOf("walk on the beach", "beach walk", "take a walk by the sea", "समुद्र किनारे टहलो", "बीच पर चलो", "समुद्र तट पर चलो").any { user.contains(it) } -> "beach_walk"
+  listOf("relax on the beach", "sunbathe", "lie on the beach", "समुद्र किनारे आराम करो", "बीच पर आराम करो").any { user.contains(it) } -> "beach_relaxing"
+  listOf("play beach volleyball", "play volleyball", "वॉलीबॉल खेलो").any { user.contains(it) } -> "beach_volleyball"
+  listOf("beach picnic", "picnic by the sea", "समुद्र किनारे पिकनिक").any { user.contains(it) } -> "beach_picnic"
+  listOf("watch the sunset", "watch sunset by the sea", "समुद्र का सूर्यास्त देखो").any { user.contains(it) } -> "beach_sunset"
   listOf("tease me", "tease me a little", "playfully tease", "be cheeky", "be mischievous", "flirt with me", "make me blush", "wink at me", "chhedo", "chhed chhad", "shararat karo", "thoda tang karo", "nakhre dikhao", "मुझे छेड़ो", "थोड़ा छेड़ो", "शरारत करो", "मस्ती करो", "आंख मारो", "आँख मारो", "नखरे दिखाओ").any { user.contains(it) } -> "teasing"
   listOf("be playful", "act playful", "let's play", "lets play", "play around", "dance for me", "dance with me", "pose for me", "मस्ती करो", "खेलो मेरे साथ", "नाचो", "डांस करो", "पोज़ दो").any { user.contains(it) } -> "playful"
   listOf("cooking", "cook ", "cook for", "let's cook", "lets cook", "make dinner", "make breakfast", "make lunch", "help me cook", "prepare food", "making food", "khana banana", "khana banao", "khana bana do", "खाना बनाना", "खाना बना", "खाना पकाओ", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
@@ -1158,7 +1168,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         val beachTransform = floatArrayOf(
          beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
          -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
-         -18f - beachCenter[2] * beachScale, 1f
+         -2.4f - beachCenter[2] * beachScale, 1f
         )
         val beachRootInstance = transformManager.getInstance(beachAsset.root)
         transformManager.setTransform(beachRootInstance, beachTransform)
