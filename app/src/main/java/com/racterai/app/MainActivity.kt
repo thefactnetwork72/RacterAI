@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.android.filament.Filament
+import com.google.android.filament.View
 import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
@@ -511,7 +512,20 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val viewer = ModelViewer(surface)
      createdViewer = viewer
 
-     // Filament supplies one shadow-casting sun. Add a studio IBL for PBR skin, hair and fabric.
+     // Balanced mobile PBR profile: HDR precision, edge smoothing and contact shading.
+     // Keep the calibrated photographic exposure instead of forcing extreme brightness.
+     viewer.view.renderQuality = viewer.view.renderQuality.apply {
+      hdrColorBuffer = View.QualityLevel.MEDIUM
+     }
+     viewer.view.antiAliasing = View.AntiAliasing.FXAA
+     viewer.view.ambientOcclusionOptions = viewer.view.ambientOcclusionOptions.apply {
+      enabled = true
+      radius = 0.18f
+      intensity = 0.75f
+     }
+     viewer.camera.setExposure(16.0f, 1.0f / 125.0f, 100.0f)
+
+     // Filament supplies a shadow-casting key light. Add studio IBL for PBR skin, hair and fabric.
      try {
       val iblBytes = ctx.assets.open("default_env_ibl.ktx").use { it.readBytes() }
       val ibl = KTX1Loader.createIndirectLight(viewer.engine, ByteBuffer.wrap(iblBytes))
