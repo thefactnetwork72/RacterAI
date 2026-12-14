@@ -465,7 +465,16 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
         Text("Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
-      IconButton(onClick = { videoMode = true; avatarActivity = "idle" }) {
+      IconButton(onClick = {
+       // Enter Video Mode as a live call: enable the mic and request/start listening immediately.
+       MainActivity.pendingVoiceText = null
+       MainActivity.pendingVoiceError = null
+       MainActivity.audioState = "idle"
+       videoMode = true
+       micOn = true
+       avatarActivity = "listening"
+       permission.launch(Manifest.permission.RECORD_AUDIO)
+      }) {
        Icon(Icons.Default.Videocam, "Video mode", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
       }
       IconButton(onClick = { showSettings = true }) {
