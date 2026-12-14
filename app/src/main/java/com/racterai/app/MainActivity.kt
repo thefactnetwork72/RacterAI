@@ -208,7 +208,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   avatarActivity = "thinking"
   scope.launch {
    val history = chat.takeLast(12)
-   val answer = askCohere(apiKey, personality, language, history)
+   val answer = askCohere(apiKey, personality, language, history, videoMode)
    chat = chat + ("Ara" to answer)
    if (videoMode && speakerOn) {
     avatarActivity = "speaking"
@@ -666,7 +666,7 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
   dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
-private suspend fun askCohere(apiKey: String, personality: String, language: String, history: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
+private suspend fun askCohere(apiKey: String, personality: String, language: String, history: List<Pair<String, String>>, videoMode: Boolean): String = withContext(Dispatchers.IO) {
  if (apiKey.isBlank()) return@withContext "Settings mein Cohere API key add karo, phir live chat shuru karenge."
  try {
   val connection = URL("https://api.cohere.com/v2/chat").openConnection() as HttpURLConnection
@@ -674,7 +674,7 @@ private suspend fun askCohere(apiKey: String, personality: String, language: Str
   connection.setRequestProperty("Authorization", "Bearer " + apiKey)
   connection.setRequestProperty("Content-Type", "application/json")
   val messages = JSONArray()
-   .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "."))
+   .put(JSONObject().put("role", "system").put("content", personality + " Respond in " + language + "." + if (videoMode) " In Video Chat, answer only the user’s latest message. Give only the actual response; do not add unnecessary greetings, filler, meta commentary, stage directions, action descriptions, speaker labels, sound effects, scripted dialogue, or extra closing lines. Do not invent any dialogue beyond the answer. Keep it natural and concise." else ""))
   history.filterNot { it.second.startsWith("IMAGE_FILE:") }.forEach { (speaker, text) ->
    messages.put(JSONObject().put("role", if (speaker == "Ara") "assistant" else "user").put("content", text))
   }
