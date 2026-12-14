@@ -680,9 +680,6 @@ private data class FilamentRenderHandle(
 
 private data class HomeAvatarMotion(val rootInstance: Int, val baseTransform: FloatArray)
 
-@Volatile
-private var homeAvatarMotion: HomeAvatarMotion? = null
-
 private data class FilamentEnvironmentHandle(
  val assetLoader: AssetLoader,
  val materialProvider: UbershaderProvider,
@@ -870,6 +867,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
     var createdViewer: ModelViewer? = null
     var environmentJob: Job? = null
     var environmentHandle: FilamentEnvironmentHandle? = null
+    var homeAvatarMotion: HomeAvatarMotion? = null
     val environmentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // Register cleanup before ModelViewer installs its own detach listener, so the
     // environment's Filament resources are released while the shared Engine is alive.
@@ -1021,35 +1019,35 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       override fun doFrame(frameTimeNanos: Long) {
        if (!surface.isAttachedToWindow) return
        try {
+        val activityKey = currentActivity.lowercase(Locale.ROOT)
+        val actionKey = activityKey.substringAfter("speaking_", "speaking")
+        val destinationKey = if (isHomeActivity(actionKey)) actionKey else "idle"
+        if (destinationKey != lastHomeDestination) {
+         lastHomeDestination = destinationKey
+         homeMotionFrom = homeMotionCurrent.copyOf()
+         homeMotionTo = homeActivityOffset(destinationKey)
+         homeMotionStartNanos = frameTimeNanos
+         homeMotionActive = true
+        }
+        if (homeMotionActive) {
+         val travel = ((frameTimeNanos - homeMotionStartNanos) / 2_200_000_000.0).toFloat().coerceIn(0f, 1f)
+         val easedTravel = travel * travel * (3f - 2f * travel)
+         homeMotionCurrent = FloatArray(3) { axis ->
+          homeMotionFrom[axis] + (homeMotionTo[axis] - homeMotionFrom[axis]) * easedTravel
+         }
+         val motion = homeAvatarMotion
+         if (motion != null) {
+          val transform = motion.baseTransform.copyOf()
+          transform[12] += homeMotionCurrent[0]
+          transform[13] += homeMotionCurrent[1]
+          transform[14] += homeMotionCurrent[2]
+          viewer.engine.transformManager.setTransform(motion.rootInstance, transform)
+         }
+         if (travel >= 1f) homeMotionActive = false
+        }
+        val isWalkingToActivity = homeMotionActive && destinationKey != "idle"
         val animator = viewer.animator
         if (animator != null && animator.animationCount > 0) {
-         val activityKey = currentActivity.lowercase(Locale.ROOT)
-         val actionKey = activityKey.substringAfter("speaking_", "speaking")
-         val destinationKey = if (isHomeActivity(actionKey)) actionKey else "idle"
-         if (destinationKey != lastHomeDestination) {
-          lastHomeDestination = destinationKey
-          homeMotionFrom = homeMotionCurrent.copyOf()
-          homeMotionTo = homeActivityOffset(destinationKey)
-          homeMotionStartNanos = frameTimeNanos
-          homeMotionActive = true
-         }
-         if (homeMotionActive) {
-          val travel = ((frameTimeNanos - homeMotionStartNanos) / 2_200_000_000.0).toFloat().coerceIn(0f, 1f)
-          val easedTravel = travel * travel * (3f - 2f * travel)
-          homeMotionCurrent = FloatArray(3) { axis ->
-           homeMotionFrom[axis] + (homeMotionTo[axis] - homeMotionFrom[axis]) * easedTravel
-          }
-          val motion = homeAvatarMotion
-          if (motion != null) {
-           val transform = motion.baseTransform.copyOf()
-           transform[12] += homeMotionCurrent[0]
-           transform[13] += homeMotionCurrent[1]
-           transform[14] += homeMotionCurrent[2]
-           viewer.engine.transformManager.setTransform(motion.rootInstance, transform)
-          }
-          if (travel >= 1f) homeMotionActive = false
-         }
-         val isWalkingToActivity = homeMotionActive && destinationKey != "idle"
          val keywords = if (isWalkingToActivity) listOf("walk", "walking", "locomotion", "move") else when (actionKey) {
            "greeting" -> listOf("wave", "hello", "greet", "greeting", "welcome", "talk", "speak")
            "farewell" -> listOf("wave", "bye", "farewell", "goodbye", "talk", "speak")
