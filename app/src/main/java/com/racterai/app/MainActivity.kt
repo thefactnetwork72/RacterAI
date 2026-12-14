@@ -195,8 +195,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
     override fun onResults(results: Bundle?) {
      pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-     if (pendingVoiceText.isNullOrBlank()) { MainActivity.audioState = "error"; pendingVoiceError = "Kuch sunai nahi diya. Dobara bolkar dekhein." }
-     else MainActivity.audioState = "idle"
+     if (pendingVoiceText.isNullOrBlank()) {
+      // Silence/empty recognition is not a session-ending error; quietly reopen the mic.
+      MainActivity.audioState = "error"
+      pendingVoiceError = null
+     } else MainActivity.audioState = "idle"
     }
     override fun onPartialResults(partialResults: Bundle?) {}
     override fun onEvent(eventType: Int, params: Bundle?) {}
