@@ -978,6 +978,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Smooth third-person camera tracking: follow Ara's root through the apartment
      // instead of leaving the viewport fixed at her original spawn point.
      var cameraFollowX = 0f
+     var cameraFollowY = 0f
      var cameraFollowZ = 0f
      var cameraFollowLastNanos = 0L
      var animationEpochNanos = 0L
@@ -1254,20 +1255,28 @@ val animator = viewer.animator
         // Moving camera and look-at target by the exact same root offset makes
         // the apartment scroll naturally behind Ara, like a third-person game.
         cameraFollowLastNanos = frameTimeNanos
-        cameraFollowX = homeMotionCurrent[0]
-        cameraFollowZ = homeMotionCurrent[2]
+        // Follow the avatar's actual root transform, not a particular room or
+        // activity waypoint. This keeps Ara framed if future activities move her
+        // into another room, outside the apartment, or vertically to another level.
+        val trackedRoot = homeAvatarMotion
+        if (trackedRoot != null) {
+         val rootTransform = viewer.engine.transformManager.getTransform(trackedRoot.rootInstance, FloatArray(16))
+         cameraFollowX = rootTransform[12] - trackedRoot.baseTransform[12]
+         cameraFollowY = rootTransform[13] - trackedRoot.baseTransform[13]
+         cameraFollowZ = rootTransform[14] - trackedRoot.baseTransform[14]
+        }
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
          // Remove the current follow offset before starting a new framing transition.
          cameraFromEye = doubleArrayOf(
           currentEye[0].toDouble() - cameraFollowX,
-          currentEye[1].toDouble(),
+          currentEye[1].toDouble() - cameraFollowY,
           currentEye[2].toDouble() - cameraFollowZ
          )
          cameraFromCenter = doubleArrayOf(
           currentEye[0].toDouble() + currentForward[0].toDouble() - cameraFollowX,
-          currentEye[1].toDouble() + currentForward[1].toDouble(),
+          currentEye[1].toDouble() + currentForward[1].toDouble() - cameraFollowY,
           currentEye[2].toDouble() + currentForward[2].toDouble() - cameraFollowZ
          )
          cameraToEye = if (wantsCloseCamera) closeEye.copyOf() else wideEye.copyOf()
@@ -1292,8 +1301,10 @@ val animator = viewer.animator
         // Translate both camera and look-at target together so Ara stays framed
         // while walking between rooms; the gentle follow easing avoids jitter.
         eye[0] += cameraFollowX.toDouble()
+        eye[1] += cameraFollowY.toDouble()
         eye[2] += cameraFollowZ.toDouble()
         center[0] += cameraFollowX.toDouble()
+        center[1] += cameraFollowY.toDouble()
         center[2] += cameraFollowZ.toDouble()
         camera.lookAt(
          eye[0], eye[1], eye[2],
