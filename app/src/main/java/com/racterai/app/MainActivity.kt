@@ -292,6 +292,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var input by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
  var avatarActivity by remember { mutableStateOf("idle") }
+ var conversationActivity by remember { mutableStateOf("idle") }
  var chat by remember { mutableStateOf(listOf<Pair<String, String>>("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?")) }
  val scope = rememberCoroutineScope()
  val listState = rememberLazyListState()
@@ -324,8 +325,10 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val answer = askCohere(apiKey, personality, language, history, videoMode || voiceMode)
    chat = chat + ("Ara" to answer)
    val behavior = deriveConversationBehavior(message, answer)
+   if (behavior.activity in listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table", "idle")) conversationActivity = behavior.activity
+   val activeActivity = if (conversationActivity != "idle") conversationActivity else behavior.activity
    if ((videoMode || voiceMode) && speakerOn) {
-    avatarActivity = "speaking_" + behavior.activity
+    avatarActivity = "speaking_" + activeActivity
     onSpeak(answer)
     // Keep the conversational expression selected from both sides of the exchange.
     MainActivity.currentExpression = behavior.expression
@@ -382,7 +385,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // this is automatic and never asks the user to tap the mic again.
    if ((videoMode || voiceMode) && micOn && !busy && MainActivity.audioState == "idle" &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
-    avatarActivity = "listening"
+    avatarActivity = if (conversationActivity != "idle") conversationActivity else "listening"
     onListen()
    }
    delay(250)
@@ -433,7 +436,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
       ControlButton(if (micOn) Icons.Default.MicOff else Icons.Default.Mic, "Mic", micOn, audioState = micAudioState) {
        micOn = !micOn
-       if (micOn) { avatarActivity = "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) }
+       if (micOn) { avatarActivity = if (conversationActivity != "idle") conversationActivity else "listening"; permission.launch(Manifest.permission.RECORD_AUDIO) }
        else { avatarActivity = "idle"; onStop() }
       }
       ControlButton(if (speakerOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker", speakerOn) {
@@ -441,7 +444,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        if (!speakerOn) { onMuteOutput(); avatarActivity = if (micOn) "listening" else "idle" }
       }
       ControlButton(Icons.Default.CallEnd, "End call", false, true) {
-       onStop(); micOn = false; avatarActivity = "idle"; videoMode = false
+       onStop(); micOn = false; avatarActivity = "idle"; conversationActivity = "idle"; videoMode = false
       }
      }
     }
