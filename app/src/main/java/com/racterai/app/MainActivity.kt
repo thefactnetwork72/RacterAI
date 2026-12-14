@@ -42,9 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.android.filament.Filament
-import com.google.android.filament.LightManager
-import com.google.android.filament.Skybox
-import com.google.android.filament.EntityManager
+import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.Dispatchers
@@ -492,114 +490,134 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
  }
 }
 
+private data class FilamentRenderHandle(
+ val viewer: ModelViewer,
+ val frameCallback: android.view.Choreographer.FrameCallback
+)
+
 @Composable
 private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
  var modelLoaded by remember { mutableStateOf(false) }
  var modelError by remember { mutableStateOf<String?>(null) }
  val currentActivity by rememberUpdatedState(activity)
+
  Box(modifier.fillMaxSize()) {
-  AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
-   val surface = android.view.SurfaceView(ctx)
-   try {
-    val viewer = ModelViewer(surface)
-    // Neutral 360-degree studio lighting: illuminate front, back and both sides.
-    // A front-only setup made the avatar's rear appear nearly black when rotated.
-    val engine = viewer.engine
-    val studioLights = listOf(
-     Triple(floatArrayOf(0.0f, -0.18f, -1.0f), 95000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
-     Triple(floatArrayOf(0.0f, -0.12f, 1.0f), 85000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
-     Triple(floatArrayOf(-1.0f, -0.15f, 0.0f), 55000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
-     Triple(floatArrayOf(1.0f, -0.15f, 0.0f), 55000.0f, floatArrayOf(1.0f, 1.0f, 1.0f)),
-     Triple(floatArrayOf(0.0f, -1.0f, 0.0f), 35000.0f, floatArrayOf(1.0f, 1.0f, 1.0f))
-    )
-    studioLights.forEach { (direction, intensity, color) ->
-     val light = EntityManager.get().create()
-     LightManager.Builder(LightManager.Type.DIRECTIONAL)
-      .color(color[0], color[1], color[2])
-      .intensity(intensity)
-      .direction(direction[0], direction[1], direction[2])
-      .castShadows(false)
-      .build(engine, light)
-     viewer.scene.addEntity(light)
-    }
-    viewer.scene.skybox = Skybox.Builder()
-     .color(0.88f, 0.90f, 0.94f, 1.0f)
-     .build(engine)
-    // Lift the entire rendered scene exposure, not just the avatar lights.
-    // Filament exposure: aperture f/4, shutter 1/30s, ISO 200.
-    viewer.camera.setExposure(4.0f, 1.0f / 30.0f, 200.0f)
-    var animationEpochNanos = 0L
-    var lastActivity = currentActivity
+  AndroidView(
+   modifier = Modifier.fillMaxSize(),
+   factory = { ctx ->
+    val surface = android.view.SurfaceView(ctx)
+    var createdViewer: ModelViewer? = null
     try {
-     ctx.assets.open("ara.glb").use { stream ->
-      val bytes = stream.readBytes()
-      viewer.loadModelGlb(ByteBuffer.wrap(bytes))
-      check(viewer.asset != null) { "Filament could not parse ara.glb" }
-      // Fit the complete character into Filament's default camera framing.
-      viewer.transformToUnitCube()
-      modelLoaded = true
-      modelError = null
-      Log.i("RacterAI", "Ara GLB loaded: ${bytes.size} bytes")
+     val viewer = ModelViewer(surface)
+     createdViewer = viewer
+
+     // Filament supplies one shadow-casting sun. Add a studio IBL for PBR skin, hair and fabric.
+     try {
+      val iblBytes = ctx.assets.open("default_env_ibl.ktx").use { it.readBytes() }
+      val ibl = KTX1Loader.createIndirectLight(viewer.engine, ByteBuffer.wrap(iblBytes))
+      viewer.scene.indirectLight = ibl.indirectLight
+      viewer.indirectLightCubemap = ibl.cubemap
+      ibl.indirectLight.intensity = 30000.0f
+
+      val skyboxBytes = ctx.assets.open("default_env_skybox.ktx").use { it.readBytes() }
+      val skybox = KTX1Loader.createSkybox(viewer.engine, ByteBuffer.wrap(skyboxBytes))
+      viewer.scene.skybox = skybox.skybox
+      viewer.skyboxCubemap = skybox.cubemap
+      Log.i("RacterAI", "Filament studio IBL and skybox loaded")
+     } catch (environmentError: Throwable) {
+      // Keep the character view usable if an optional environment asset is unavailable.
+      Log.e("RacterAI", "Filament environment loading failed", environmentError)
      }
-    } catch (error: Throwable) {
-     modelLoaded = false
-     modelError = error.message ?: error.javaClass.simpleName
-     Log.e("RacterAI", "Ara model load failed", error)
-    }
-    val choreographer = android.view.Choreographer.getInstance()
-    val frame = object : android.view.Choreographer.FrameCallback {
-     override fun doFrame(frameTimeNanos: Long) {
-      if (!surface.isAttachedToWindow) return
-      try {
-       val animator = viewer.animator
-       if (animator != null && animator.animationCount > 0) {
-        val activityKey = currentActivity.lowercase(Locale.ROOT)
-        val keywords = when (activityKey) {
-         "speaking" -> listOf("talk", "speak", "conversation")
-         "listening" -> listOf("listen", "attentive")
-         "thinking" -> listOf("think", "ponder")
-         else -> listOf("idle", "stand", "rest")
-        }
-        var selectedAnimation = 0
-        for (index in 0 until animator.animationCount) {
-         val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-         if (keywords.any { animationName.contains(it) }) {
-          selectedAnimation = index
-          break
+
+     // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
+     var animationEpochNanos = 0L
+     var lastActivity = currentActivity
+     var renderFailureLogged = false
+     val choreographer = android.view.Choreographer.getInstance()
+
+     try {
+      ctx.assets.open("ara.glb").use { stream ->
+       val bytes = stream.readBytes()
+       viewer.loadModelGlb(ByteBuffer.wrap(bytes))
+       check(viewer.asset != null) { "Filament could not parse ara.glb" }
+       viewer.transformToUnitCube()
+       modelLoaded = true
+       modelError = null
+       Log.i("RacterAI", "Ara female preset GLB loaded: ${bytes.size} bytes")
+      }
+     } catch (error: Throwable) {
+      modelLoaded = false
+      modelError = error.message ?: error.javaClass.simpleName
+      Log.e("RacterAI", "Ara model load failed", error)
+     }
+
+     val frame = object : android.view.Choreographer.FrameCallback {
+      override fun doFrame(frameTimeNanos: Long) {
+       if (!surface.isAttachedToWindow) return
+       try {
+        val animator = viewer.animator
+        if (animator != null && animator.animationCount > 0) {
+         val activityKey = currentActivity.lowercase(Locale.ROOT)
+         val keywords = when (activityKey) {
+          "speaking" -> listOf("talk", "speak", "conversation")
+          "listening" -> listOf("listen", "attentive")
+          "thinking" -> listOf("think", "ponder")
+          else -> listOf("idle", "stand", "rest")
          }
+         var selectedAnimation = 0
+         for (index in 0 until animator.animationCount) {
+          val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
+          if (keywords.any { animationName.contains(it) }) {
+           selectedAnimation = index
+           break
+          }
+         }
+         if (lastActivity != currentActivity || animationEpochNanos == 0L) {
+          lastActivity = currentActivity
+          animationEpochNanos = frameTimeNanos
+         }
+         val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
+         val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f) % duration
+         animator.applyAnimation(selectedAnimation, elapsed)
+         animator.updateBoneMatrices()
         }
-        if (lastActivity != currentActivity || animationEpochNanos == 0L) {
-         lastActivity = currentActivity
-         animationEpochNanos = frameTimeNanos
+        viewer.render(frameTimeNanos)
+       } catch (renderError: Throwable) {
+        if (!renderFailureLogged) {
+         renderFailureLogged = true
+         Log.e("RacterAI", "Filament render frame failed", renderError)
         }
-        val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-        val elapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f) % duration
-        animator.applyAnimation(selectedAnimation, elapsed)
-        animator.updateBoneMatrices()
        }
-       viewer.render(frameTimeNanos)
-       choreographer.postFrameCallback(this)
-      } catch (_: Throwable) {
-       // Keep a renderer failure from terminating the whole Compose activity.
+       if (surface.isAttachedToWindow) choreographer.postFrameCallback(this)
       }
      }
+
+     surface.tag = FilamentRenderHandle(viewer, frame)
+     surface.setOnTouchListener(viewer)
+     surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
+    } catch (error: Throwable) {
+     createdViewer?.destroy()
+     modelLoaded = false
+     modelError = error.message ?: error.javaClass.simpleName
+     Log.e("RacterAI", "Filament renderer initialization failed", error)
     }
-    surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-     override fun onViewAttachedToWindow(v: android.view.View) {
-      choreographer.removeFrameCallback(frame)
-      choreographer.postFrameCallback(frame)
-     }
-     override fun onViewDetachedFromWindow(v: android.view.View) {
-      choreographer.removeFrameCallback(frame)
-     }
-    })
-    surface.setOnTouchListener(viewer)
-    surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
-    surface.tag = frame
-   } catch (_: Throwable) { }
-   surface
-  })
-  if (!modelLoaded) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    surface
+   },
+   onRelease = { releasedView ->
+    val handle = releasedView.tag as? FilamentRenderHandle
+    handle?.let {
+     android.view.Choreographer.getInstance().removeFrameCallback(it.frameCallback)
+     // ModelViewer.destroy() is idempotent; this also covers Compose view disposal.
+     it.viewer.destroy()
+    }
+    releasedView.tag = null
+   }
+  )
+
+  if (!modelLoaded) Column(
+   Modifier.align(Alignment.Center).padding(24.dp),
+   horizontalAlignment = Alignment.CenterHorizontally
+  ) {
    Box(Modifier.size(150.dp).clip(CircleShape).background(Color(0xFF293447)), contentAlignment = Alignment.Center) {
     Icon(Icons.Default.Face3, null, tint = Accent, modifier = Modifier.size(92.dp))
    }
@@ -609,7 +627,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
   }
  }
 }
-
 @Composable
 private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality: String, onPersonality: (String) -> Unit,
  language: String, onLanguage: (String) -> Unit, darkTheme: Boolean, onTheme: (Boolean) -> Unit,

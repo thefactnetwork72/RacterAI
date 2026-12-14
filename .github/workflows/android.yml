@@ -10,6 +10,20 @@ jobs:
   runs-on: ubuntu-latest
   steps:
    - uses: actions/checkout@v4
+   - name: Download Filament studio environment
+     run: |
+      mkdir -p app/src/main/assets
+      ENV_BASE="https://raw.githubusercontent.com/google/filament/e0f90eb519105fa148c750c0f771fce2404043ed/docs/web/assets/helmet/default_env"
+      curl --fail --location --retry 3 --retry-all-errors "$ENV_BASE/default_env_ibl.ktx" --output app/src/main/assets/default_env_ibl.ktx
+      curl --fail --location --retry 3 --retry-all-errors "$ENV_BASE/default_env_skybox.ktx" --output app/src/main/assets/default_env_skybox.ktx
+      python3 - <<'PY'
+      from pathlib import Path
+      magic = bytes.fromhex("ab4b5458203131bb0d0a1a0a")
+      for name in ("default_env_ibl.ktx", "default_env_skybox.ktx"):
+          data = (Path("app/src/main/assets") / name).read_bytes()
+          if not data.startswith(magic):
+              raise SystemExit(f"Invalid KTX1 environment asset: {name}")
+      PY
    - uses: actions/setup-java@v4
      with:
       distribution: temurin

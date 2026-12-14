@@ -1,4 +1,4 @@
-name: Generate Ara 3D Homely Avatar and build APK
+name: Generate Ara 3D Nurse Avatar and build APK
 on:
   push:
     branches: [main]
@@ -27,9 +27,9 @@ jobs:
           key: ara3d-data-${{ runner.os }}-${{ hashFiles('character/ara-homely.json') }}
           restore-keys: |
             ara3d-data-${{ runner.os }}-
-      - name: Generate Ara homely casual character
+      - name: Generate Ara 3D nurse preset character
         run: |
-          npx -y ara3d@latest export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
+          npx -y ara3d@0.20.0 export --params character/ara-homely.json --formats glb --animations idle,walk,run,emotes --detail medium --out build/ara-character
           MODEL="$(find build/ara-character -type f -name '*.glb' -print -quit)"
           test -n "$MODEL"
           node - "$MODEL" <<'NODE'
@@ -62,7 +62,7 @@ jobs:
           cat > app/src/main/assets/ARA3D_CREDIT.txt <<'EOF'
           Character generated with Ara 3D Gen (https://ara3dgen.com/).
           Ara 3D Gen code is MIT-licensed; character data is based on CC0 MakeHuman assets.
-          Ara homely casual look: female T-shirt and jeans, long dark hair, light complexion.
+          Ara 3D Gen preset: The Nurse (renamed Ara).
           Rigged GLB with idle/walk/run/emotes animations, facial expression blend shapes and speech visemes.
           EOF
       - name: Commit generated avatar
@@ -73,7 +73,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Generated avatar is unchanged."
           else
-            git commit -m "Generate Ara homely casual 3D avatar"
+            git commit -m "Generate Ara 3D Nurse preset character"
             git push
           fi
       - uses: actions/setup-java@v4
@@ -83,6 +83,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Download Filament studio environment
+        run: |
+          mkdir -p app/src/main/assets
+          ENV_BASE="https://raw.githubusercontent.com/google/filament/e0f90eb519105fa148c750c0f771fce2404043ed/docs/web/assets/helmet/default_env"
+          curl --fail --location --retry 3 --retry-all-errors "$ENV_BASE/default_env_ibl.ktx" --output app/src/main/assets/default_env_ibl.ktx
+          curl --fail --location --retry 3 --retry-all-errors "$ENV_BASE/default_env_skybox.ktx" --output app/src/main/assets/default_env_skybox.ktx
+          python3 - <<'PY'
+          from pathlib import Path
+          magic = bytes.fromhex("ab4b5458203131bb0d0a1a0a")
+          for name in ("default_env_ibl.ktx", "default_env_skybox.ktx"):
+              data = (Path("app/src/main/assets") / name).read_bytes()
+              if not data.startswith(magic):
+                  raise SystemExit(f"Invalid KTX1 environment asset: {name}")
+          PY
       - name: Build debug APK
         run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
