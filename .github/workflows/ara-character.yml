@@ -7,6 +7,10 @@ on:
       - "character/ara-homely.json"
   workflow_dispatch:
 
+concurrency:
+  group: ara-character-generation
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -74,7 +78,9 @@ jobs:
             echo "Generated avatar is unchanged."
           else
             git commit -m "Generate Ara 3D Female Executive preset character"
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
       - uses: actions/setup-java@v4
         with:
