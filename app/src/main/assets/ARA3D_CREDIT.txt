@@ -1,4 +1,4 @@
 Character generated with Ara 3D Gen (https://ara3dgen.com/).
-Preset: The Nurse, renamed Ara.
 Ara 3D Gen code is MIT-licensed; character data is based on CC0 MakeHuman assets.
-Rigged GLB with facial expression blend shapes, speech visemes and exported animations.
+Ara 3D Gen preset: The Nurse (renamed Ara).
+Rigged GLB with idle/walk/run/emotes animations, facial expression blend shapes and speech visemes.
