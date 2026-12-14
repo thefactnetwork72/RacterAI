@@ -861,8 +861,15 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
            "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
            else -> listOf("idle", "stand", "rest")
           }
-         }
-         // If this model has no clip for the requested action, return to a named
+          var selectedAnimation = -1
+          for (index in 0 until animator.animationCount) {
+           val animationName = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
+           if (keywords.any { animationName.contains(it) }) {
+            selectedAnimation = index
+            break
+           }
+          }
+          // If this model has no clip for the requested action, return to a named
          // idle/standing clip instead of blindly replaying animation zero.
          if (selectedAnimation < 0) {
           selectedAnimation = (0 until animator.animationCount).firstOrNull { index ->
