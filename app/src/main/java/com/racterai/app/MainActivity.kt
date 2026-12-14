@@ -284,6 +284,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var showSettings by remember { mutableStateOf(false) }
  var showProfile by remember { mutableStateOf(false) }
  var videoMode by remember { mutableStateOf(false) }
+ var worldMode by remember { mutableStateOf(false) }
+ var selectedWorldRoom by remember { mutableStateOf("Living room") }
  var voiceMode by remember { mutableStateOf(false) }
  var micOn by remember { mutableStateOf(false) }
  var micAudioState by remember { mutableStateOf("idle") }
@@ -414,7 +416,53 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  }
  MaterialTheme(colorScheme = appColorScheme) {
   Box(Modifier.fillMaxSize().background(pageBg)) {
-   if (videoMode) {
+   if (worldMode) {
+    val worldActivities = listOf(
+     Triple("Living room", "reading", "Read a book"),
+     Triple("Living room", "relaxing", "Relax on the sofa"),
+     Triple("Kitchen", "cooking", "Cook a meal"),
+     Triple("Kitchen", "making_tea", "Make tea or coffee"),
+     Triple("Dining room", "serving", "Serve food"),
+     Triple("Dining room", "setting_table", "Set the table"),
+     Triple("Kitchen", "washing_dishes", "Wash dishes"),
+     Triple("Living room", "cleaning", "Clean the room"),
+     Triple("Bedroom", "laundry", "Fold and wash clothes"),
+     Triple("Garden", "gardening", "Care for plants")
+    )
+    FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
+    Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+     Row(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(onClick = { worldMode = false; avatarActivity = "idle" }) { Icon(Icons.Default.ArrowBack, "Back", tint = primaryText) }
+      Column(Modifier.weight(1f)) {
+       Text("Oracle's World", color = primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+       Text("Choose a room and an activity", color = secondaryText, fontSize = 11.sp)
+      }
+      IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
+     }
+     Spacer(Modifier.weight(1f))
+     Column(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+      Text("EXPLORE HOME", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+       listOf("Living room", "Kitchen", "Dining room", "Bedroom", "Garden").forEach { room ->
+        FilterChip(selected = selectedWorldRoom == room, onClick = { selectedWorldRoom = room; avatarActivity = "idle" }, label = { Text(room, fontSize = 10.sp) })
+       }
+      }
+      Text(selectedWorldRoom, color = primaryText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+      LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+       items(worldActivities.filter { it.first == selectedWorldRoom }) { activity ->
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(13.dp)).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+         Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+          Text(activity.third, color = primaryText, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+          Text("Oracle can do this here", color = secondaryText, fontSize = 10.sp)
+         }
+         Button(onClick = { avatarActivity = activity.second }) { Text(if (avatarActivity == activity.second) "Doing" else "Start", fontSize = 11.sp) }
+        }
+       }
+      }
+      Text("Ask Oracle naturally to change activities while you chat.", color = secondaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+     }
+    }
+   } else if (videoMode) {
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -475,6 +523,16 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        permission.launch(Manifest.permission.RECORD_AUDIO)
       }) {
        Icon(Icons.Default.Videocam, "Video mode", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+      }
+      IconButton(onClick = {
+       worldMode = true
+       videoMode = false
+       voiceMode = false
+       micOn = false
+       onStop()
+       avatarActivity = "idle"
+      }) {
+       Icon(Icons.Default.Explore, "Oracle's World", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
       }
       IconButton(onClick = { showSettings = true }) {
        Icon(Icons.Default.Settings, "Configuration", tint = primaryText)
