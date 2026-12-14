@@ -166,6 +166,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var personality by remember { mutableStateOf(prefs.getString("personality", "Warm, playful, caring and natural.") ?: "") }
  var language by remember { mutableStateOf(prefs.getString("language", "Hinglish") ?: "Hinglish") }
  var darkTheme by remember { mutableStateOf(prefs.getBoolean("dark_theme", true)) }
+ var accentHex by remember { mutableStateOf(prefs.getString("accent_color", "#B8A2FF") ?: "#B8A2FF") }
+ val accentColor = remember(accentHex) { Color(android.graphics.Color.parseColor(accentHex)) }
  var imageGenerationEnabled by remember { mutableStateOf(prefs.getBoolean("image_generation", false)) }
  var imageInstruction by remember { mutableStateOf(prefs.getString("image_instruction", "Create vivid, cinematic, realistic images. Keep the subject consistent with the conversation.") ?: "") }
  val pageBg = if (darkTheme) Night else Color(0xFFF5F5F7)
@@ -257,35 +259,35 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  }
  val appColorScheme = if (darkTheme) {
   darkColorScheme(
-   primary = Accent, onPrimary = Color(0xFF21163D),
+   primary = accentColor, onPrimary = Color(0xFF21163D),
    background = pageBg, onBackground = primaryText,
    surface = panelBg, onSurface = primaryText,
    surfaceVariant = Color(0xFF283142), onSurfaceVariant = secondaryText,
-   secondary = Color(0xFFB8A2FF), onSecondary = Color(0xFF21163D),
+   secondary = accentColor, onSecondary = Color(0xFF21163D),
    tertiary = Color(0xFF8CC9D8), onTertiary = Color(0xFF10232A),
    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
    outline = Color(0xFF596273), outlineVariant = Color(0xFF394354),
-   inverseSurface = Color(0xFFE2E2EA), inverseOnSurface = Color(0xFF292A32), inversePrimary = Color(0xFF6650A4)
+   inverseSurface = Color(0xFFE2E2EA), inverseOnSurface = Color(0xFF292A32), inversePrimary = accentColor
   )
  } else {
   lightColorScheme(
-   primary = Color(0xFF6750A4), onPrimary = Color.White,
+   primary = accentColor, onPrimary = Color.White,
    background = pageBg, onBackground = primaryText,
    surface = panelBg, onSurface = primaryText,
    surfaceVariant = Color(0xFFECE8F4), onSurfaceVariant = secondaryText,
-   secondary = Color(0xFF62518A), onSecondary = Color.White,
+   secondary = accentColor, onSecondary = Color.White,
    tertiary = Color(0xFF356875), onTertiary = Color.White,
    error = Color(0xFFBA1A1A), onError = Color.White,
    outline = Color(0xFF77717F), outlineVariant = Color(0xFFD0C9D8),
-   inverseSurface = Color(0xFF303036), inverseOnSurface = Color(0xFFF2F0F7), inversePrimary = Color(0xFFD0BCFF)
+   inverseSurface = Color(0xFF303036), inverseOnSurface = Color(0xFFF2F0F7), inversePrimary = accentColor
   )
  }
  MaterialTheme(colorScheme = appColorScheme) {
   Box(Modifier.fillMaxSize().background(pageBg)) {
    if (videoMode) {
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg.copy(alpha = .94f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+     Row(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { videoMode = false; onStop(); micOn = false; avatarActivity = "idle" }) {
        Icon(Icons.Default.ArrowBack, "Back to chat", tint = MaterialTheme.colorScheme.onSurface)
       }
@@ -323,8 +325,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      }
     }
    } else {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panelBg).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+     Row(Modifier.fillMaxWidth().background(panelBg).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { showProfile = true }) }, verticalAlignment = Alignment.CenterVertically) {
        Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         if (photoUri != null) {
@@ -351,7 +353,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
      }
      Spacer(Modifier.height(12.dp))
      LazyColumn(
-      modifier = Modifier.weight(1f).fillMaxWidth(),
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
       state = listState,
       verticalArrangement = Arrangement.spacedBy(10.dp),
       contentPadding = PaddingValues(vertical = 8.dp)
@@ -361,8 +363,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromAra) Arrangement.Start else Arrangement.End) {
         Column(Modifier.widthIn(max = 300.dp).clip(
          RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromAra) 5.dp else 18.dp, bottomEnd = if (fromAra) 18.dp else 5.dp)
-        ).background(if (fromAra) panelBg else if (darkTheme) Color(0xFF39304F) else Color(0xFFE9E1F7)).padding(horizontal = 14.dp, vertical = 11.dp)) {
-         Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) MaterialTheme.colorScheme.primary else if (darkTheme) Color(0xFFD8CCFF) else Color(0xFF5B438C), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        ).background(if (fromAra) panelBg else if (darkTheme) accentColor.copy(alpha = .24f) else accentColor.copy(alpha = .14f)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+         Text(if (fromAra) "ARA" else name.uppercase(), color = if (fromAra) MaterialTheme.colorScheme.primary else if (darkTheme) accentColor else accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
          Spacer(Modifier.height(4.dp))
          if (fromAra && message.second.startsWith("IMAGE_FILE:")) {
           GeneratedImage(message.second.removePrefix("IMAGE_FILE:"))
@@ -376,7 +378,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Text("Ara is typing…", color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
       }
      }
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(panelBg).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(panelBg).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
        Icon(Icons.Default.Mic, "Voice input", tint = MaterialTheme.colorScheme.primary)
       }
@@ -397,6 +399,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     personality, { personality = it; prefs.edit().putString("personality", it).apply() },
     language, { language = it; prefs.edit().putString("language", it).apply() },
     darkTheme, { darkTheme = it; prefs.edit().putBoolean("dark_theme", it).apply() },
+    accentHex, { accentHex = it; prefs.edit().putString("accent_color", it).apply() },
     imageGenerationEnabled, { imageGenerationEnabled = it; prefs.edit().putBoolean("image_generation", it).apply() },
     imageInstruction, { imageInstruction = it; prefs.edit().putString("image_instruction", it).apply() },
     { chat = listOf("Ara" to "New chat started. Batao, kya baat karein?"); onStop(); avatarActivity = "idle" },
@@ -633,7 +636,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
 @Composable
 private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality: String, onPersonality: (String) -> Unit,
  language: String, onLanguage: (String) -> Unit, darkTheme: Boolean, onTheme: (Boolean) -> Unit,
- imageEnabled: Boolean, onImageEnabled: (Boolean) -> Unit, imageInstruction: String, onImageInstruction: (String) -> Unit,
+ accentHex: String, onAccent: (String) -> Unit, imageEnabled: Boolean, onImageEnabled: (Boolean) -> Unit, imageInstruction: String, onImageInstruction: (String) -> Unit,
  onNewChat: () -> Unit, onDismiss: () -> Unit) {
  var key by remember(apiKey) { mutableStateOf(apiKey) }
  var persona by remember(personality) { mutableStateOf(personality) }
@@ -646,6 +649,13 @@ private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality:
    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     FilterChip(selected = darkTheme, onClick = { onTheme(true) }, label = { Text("Dark") })
     FilterChip(selected = !darkTheme, onClick = { onTheme(false) }, label = { Text("Light") })
+   }
+   Text("App color", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+   val colorChoices = listOf("Violet" to "#B8A2FF", "Blue" to "#6EA8FE", "Teal" to "#55C8B0", "Green" to "#83C98B", "Orange" to "#FFAA65", "Rose" to "#F08AA8")
+   Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+    colorChoices.forEach { (label, hex) ->
+     FilterChip(selected = accentHex.equals(hex, true), onClick = { onAccent(hex) }, label = { Text(label, fontSize = 10.sp) })
+    }
    }
    Divider()
    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
