@@ -335,8 +335,17 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val answer = askCohere(apiKey, personality, language, history, videoMode || voiceMode)
    chat = chat + ("Ara" to answer)
    val behavior = deriveConversationBehavior(message, answer)
-   if (behavior.activity in listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table", "idle")) conversationActivity = behavior.activity
-   val activeActivity = if (conversationActivity != "idle") conversationActivity else behavior.activity
+   // Priority: what Ara's generated reply is about > the user's explicit request >
+   // a light random homely action when the conversation gives no activity cue.
+   val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table")
+   val selectedActivity = when {
+    behavior.activity == "idle" -> "idle"
+    behavior.activity in homeActivities -> behavior.activity
+    (videoMode || voiceMode) && kotlin.random.Random.nextInt(100) < 35 -> homeActivities.random()
+    else -> behavior.activity
+   }
+   conversationActivity = if (selectedActivity in homeActivities) selectedActivity else "idle"
+   val activeActivity = selectedActivity
    if ((videoMode || voiceMode) && speakerOn) {
     avatarActivity = "speaking_" + activeActivity
     onSpeak(answer)
@@ -774,10 +783,25 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  val surprise = listOf("wow", "really?", "seriously", "unbelievable", "अरे वाह", "सच में", "हैरान", "चौंक").any { combined.contains(it) }
  val explanation = listOf("because", "here is how", "here's how", "step 1", "first,", "iska matlab", "इसका मतलब", "क्योंकि", "ऐसे करें", "for example", "उदाहरण").any { answer.contains(it) }
  val apology = listOf("sorry", "apolog", "my mistake", "माफ़", "माफी", "अफसोस", "दुख").any { answer.contains(it) }
- // Explicit domestic requests switch Ara into a homely activity state.
- // The renderer will play a matching GLB clip when the model contains one.
+ // First inspect Ara's generated reply. This makes the character act on what
+ // the AI is actually saying, even when the user's wording is not an activity command.
+ val answerActivity = when {
+  listOf("cooking", "cook", "prepare food", "making food", "chopping", "stirring", "खाना बना", "खाना पका", "सब्जी काट", "रसोई").any { answer.contains(it) } -> "cooking"
+  listOf("making tea", "make tea", "brewing tea", "pouring tea", "coffee", "chai", "चाय बना", "चाय डाल", "कॉफी").any { answer.contains(it) } -> "making_tea"
+  listOf("serving food", "serve the food", "bringing the food", "serving dinner", "परोस", "खाना लगा").any { answer.contains(it) } -> "serving"
+  listOf("washing dishes", "doing the dishes", "washing the dishes", "scrubbing dishes", "बर्तन धो", "बर्तन मांज").any { answer.contains(it) } -> "washing_dishes"
+  listOf("cleaning the room", "cleaning the house", "sweeping", "mopping", "wiping the", "सफाई कर", "झाड़ू", "पोछा").any { answer.contains(it) } -> "cleaning"
+  listOf("doing laundry", "washing clothes", "folding clothes", "hanging clothes", "कपड़े धो", "कपड़े तह", "कपड़े सुख").any { answer.contains(it) } -> "laundry"
+  listOf("watering plants", "taking care of plants", "gardening", "planting flowers", "पौधों में पानी", "बागवानी", "पौधे सींच").any { answer.contains(it) } -> "gardening"
+  listOf("reading a book", "reading my book", "let me read", "किताब पढ़", "पढ़ने बैठ").any { answer.contains(it) } -> "reading"
+  listOf("setting the table", "laying the table", "arranging the table", "टेबल लगा", "टेबल सजा").any { answer.contains(it) } -> "setting_table"
+  listOf("relaxing on the sofa", "sitting on the sofa", "taking a rest", "आराम कर", "सोफे पर बैठ").any { answer.contains(it) } -> "relaxing"
+  else -> null
+ }
+ // Explicit domestic requests remain the next priority when Ara's reply has no action cue.
  val homelyActivity = when {
   listOf("stop that activity", "stop doing that", "stop cooking", "stop cleaning", "stop it", "come back", "bas karo", "ruk jao", "रुक जाओ", "बस करो", "अभी बंद करो", "काम बंद करो").any { user.contains(it) } -> "idle"
+  answerActivity != null -> answerActivity
   listOf("cooking", "cook ", "cook for", "let's cook", "lets cook", "make dinner", "make breakfast", "make lunch", "help me cook", "prepare food", "making food", "khana banana", "khana banao", "khana bana do", "खाना बनाना", "खाना बना", "खाना पकाओ", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
   listOf("make tea", "make me tea", "make us tea", "prepare tea", "making tea", "tea please", "chai banana", "chai banao", "chai bana do", "tea banana", "coffee banana", "coffee banao", "चाय बनाना", "चाय बना", "चाय बना दो", "चाय पिला", "कॉफी बनाना", "कॉफी बना दो").any { user.contains(it) } -> "making_tea"
   listOf("serve food", "serving food", "serve dinner", "serve breakfast", "bring the food", "bring dinner", "food serve", "khana paroso", "khana laga do", "khana le aao", "खाना परोस", "खाना परोसना", "खाना लगा दो", "खाना ले आओ").any { user.contains(it) } -> "serving"
