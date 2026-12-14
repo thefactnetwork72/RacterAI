@@ -1244,12 +1244,14 @@ val animator = viewer.animator
         // smoothly track her moving root, with a subtle elevated trailing view.
         val wantsCloseCamera = currentActivity.startsWith("speaking", ignoreCase = true) ||
          MainActivity.audioState == "output"
-        val followDelta = if (cameraFollowLastNanos == 0L) 1f else
-         ((frameTimeNanos - cameraFollowLastNanos) / 260_000_000f).coerceIn(0f, 1f)
+        // Hard-lock the camera's world translation to the avatar root every frame.
+        // The avatar itself already moves with eased interpolation, so a second
+        // camera lag causes her to drift out of frame and then appear again.
+        // Moving camera and look-at target by the exact same root offset makes
+        // the apartment scroll naturally behind Ara, like a third-person game.
         cameraFollowLastNanos = frameTimeNanos
-        val followEase = 1f - kotlin.math.exp(-followDelta * 3.8f)
-        cameraFollowX += (homeMotionCurrent[0] - cameraFollowX) * followEase
-        cameraFollowZ += (homeMotionCurrent[2] - cameraFollowZ) * followEase
+        cameraFollowX = homeMotionCurrent[0]
+        cameraFollowZ = homeMotionCurrent[2]
         if (wantsCloseCamera != lastCameraClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
