@@ -682,9 +682,11 @@ private data class FilamentEnvironmentHandle(
  val assetLoader: AssetLoader,
  val materialProvider: UbershaderProvider,
  val resourceLoader: ResourceLoader,
- val asset: FilamentAsset
+ val asset: FilamentAsset,
+ val scene: com.google.android.filament.Scene
 ) {
  fun destroy() {
+  runCatching { scene.removeEntities(asset.entities) }
   runCatching { assetLoader.destroyAsset(asset) }
   runCatching { resourceLoader.destroy() }
   runCatching { assetLoader.destroy() }
@@ -967,7 +969,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val transformManager = viewer.engine.transformManager
        transformManager.setTransform(transformManager.getInstance(worldAsset.root), worldTransform)
        viewer.scene.addEntities(worldAsset.entities)
-       environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, worldAsset)
+       environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, worldAsset, viewer.scene)
        Log.i("RacterAI", "Oracle home world loaded: furnished kitchen, living/dining room, bedroom, bathroom and laundry")
       } catch (worldError: Throwable) {
        Log.e("RacterAI", "Oracle home world loading failed", worldError)
