@@ -1056,10 +1056,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       wideEye[1] + wideForward[1],
       wideEye[2] + wideForward[2]
      )
-     // transformToUnitCube normalizes the character. This target and distance
-     // frame the face, shoulders and a small amount of upper torso in portrait.
-     val closeCenter = doubleArrayOf(0.0, 0.56, 0.0)
-     val closeDistance = 1.58
+     // Conversation framing is a cinematic head-and-shoulders shot: keep the
+     // look-at point around Ara's face/shoulder line and avoid showing the beach
+     // or lower body taking over the portrait while she speaks.
+     val closeCenter = doubleArrayOf(0.0, 0.64, 0.0)
+     val closeDistance = 1.38
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
