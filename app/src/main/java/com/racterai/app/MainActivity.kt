@@ -1168,10 +1168,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       wideEye[1] + wideForward[1],
       wideEye[2] + wideForward[2]
      )
-     // Conversation framing is a cinematic head-and-shoulders shot: keep the
-     // look-at point around Ara's face/shoulder line and avoid showing the beach
-     // or lower body taking over the portrait while she speaks.
-     val closeCenter = doubleArrayOf(0.0, 0.74, 0.0)
+     // These targets are recalibrated after transformToUnitCube() normalizes Ara.
+     val closeCenter = doubleArrayOf(0.0, 0.30, 0.0)
      val closeDistance = 0.75
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
@@ -1179,7 +1177,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       closeCenter[2] - wideForward[2] * closeDistance
      )
      // Periodically move into a true video-call portrait while she is speaking.
-     val callCloseCenter = doubleArrayOf(0.0, 0.82, 0.0)
+     val callCloseCenter = doubleArrayOf(0.0, 0.36, 0.0)
      val callCloseDistance = 0.70
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
@@ -1245,6 +1243,26 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        }
        Log.i("RacterAI", "Facial blend shapes ready on ${facialMorphHandles.size} renderable(s)")
        viewer.transformToUnitCube()
+       // Calibrate all camera presets only AFTER the avatar has been normalized.
+       // ModelViewer's pre-load camera is not a reliable full-body framing and
+       // the normalized Ara model spans roughly one world unit in height.
+       // Wide: full body with breathing room for walking and beach activities.
+       wideCenter[0] = 0.0
+       wideCenter[1] = 0.0
+       wideCenter[2] = 0.0
+       val wideDistance = 2.4
+       for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
+       // Conversation: face plus shoulders/upper torso, never an empty-sky crop.
+       closeCenter[0] = 0.0
+       closeCenter[1] = 0.30
+       closeCenter[2] = 0.0
+       for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
+       // Extra-close: video-call portrait, with face and shoulder line visible.
+       callCloseCenter[0] = 0.0
+       callCloseCenter[1] = 0.36
+       callCloseCenter[2] = 0.0
+       for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
+       Log.i("RacterAI", "Camera presets calibrated to normalized Ara model: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
