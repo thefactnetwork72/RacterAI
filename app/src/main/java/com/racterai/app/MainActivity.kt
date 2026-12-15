@@ -358,13 +358,24 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // Priority: what Ara's generated reply is about > the user's explicit request >
    // a light random homely action when the conversation gives no activity cue.
    val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table", "beach_walk", "beach_relaxing", "beach_volleyball", "beach_picnic", "beach_sunset")
-   val selectedActivity = when {
-    behavior.activity == "idle" -> "idle"
-    behavior.activity in homeActivities -> behavior.activity
-    (videoMode || voiceMode) && kotlin.random.Random.nextInt(100) < 35 -> homeActivities.random()
-    else -> behavior.activity
+   when (behavior.activity) {
+    "sitting", "relaxing", "reading", "beach_relaxing", "beach_picnic" -> conversationPosture = "sitting"
+    "getting_up", "standing" -> conversationPosture = "standing"
+    "lying_down", "sleeping" -> conversationPosture = "lying"
    }
-   conversationActivity = if (selectedActivity in homeActivities) selectedActivity else "idle"
+   val spontaneousActivity = if ((videoMode || voiceMode) && kotlin.random.Random.nextInt(100) < 35) homeActivities.filter { it != lastSpontaneousActivity && it != behavior.activity }.randomOrNull() else null
+   val selectedActivity = when {
+    behavior.activity in homeActivities -> behavior.activity
+    behavior.activity in setOf("sitting", "getting_up", "lying_down", "sleeping", "reading", "relaxing") -> behavior.activity
+    behavior.activity == "idle" && spontaneousActivity != null -> spontaneousActivity
+    else -> behavior.activity.takeIf { it != "idle" } ?: when (conversationPosture) { "sitting" -> "sitting"; "lying" -> "lying_down"; else -> "idle" }
+   }
+   if (selectedActivity in homeActivities) lastSpontaneousActivity = selectedActivity
+   conversationActivity = when {
+    selectedActivity in homeActivities -> selectedActivity
+    selectedActivity in setOf("sitting", "getting_up", "lying_down", "sleeping", "reading", "relaxing") -> selectedActivity
+    else -> when (conversationPosture) { "sitting" -> "sitting"; "lying" -> "lying_down"; else -> "idle" }
+   }
    val activeActivity = selectedActivity
    if ((videoMode || voiceMode) && speakerOn) {
     avatarActivity = "speaking_" + activeActivity
@@ -430,7 +441,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // this is automatic and never asks the user to tap the mic again.
    if ((videoMode || voiceMode) && micOn && !busy && MainActivity.audioState == "idle" &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
-    avatarActivity = if (conversationActivity != "idle") conversationActivity else "listening"
+    avatarActivity = if (conversationActivity != "idle") conversationActivity else if (conversationPosture == "sitting") "sitting" else if (conversationPosture == "lying") "lying_down" else "listening"
     onListen()
    }
    delay(250)
@@ -1365,8 +1376,8 @@ val animator = viewer.animator
            "posing" -> listOf("pose", "model", "fashion", "turn", "stand", "idle")
            "setting_table" -> listOf("table", "plate", "dining", "arrange", "set")
            "getting_up" -> listOf("stand up", "get up", "rise", "standing", "stand", "idle")
-           "sitting" -> listOf("sit down", "sitting", "sit", "chair", "sofa", "rest")
-           "lying_down" -> listOf("lie down", "lying", "lie", "sleep", "rest", "relax")
+           "sitting" -> listOf("sitting", "sit", "seated", "chair", "sofa", "rest")
+           "lying_down" -> listOf("lying", "lie", "sleep", "rest", "relax")
            "crying" -> listOf("cry", "sob", "weep", "sad", "wipe tears", "comfort")
            "sleeping" -> listOf("sleep", "lying", "rest", "nap", "idle")
            "yawning" -> listOf("yawn", "stretch", "sleep", "idle")
@@ -1470,6 +1481,13 @@ val animator = viewer.animator
            )
            else -> emptyList()
           }
+          // Preserve seated/lying poses during speech and listening instead of overriding them with standing gestures.
+          val postureLocked = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
+          val postureKeywords = when (actionKey) {
+           "sitting", "relaxing", "reading", "beach_relaxing", "beach_picnic" -> listOf("sitting", "sit", "seated", "sofa", "chair", "rest", "relax")
+           "lying_down", "sleeping" -> listOf("lying", "lie", "sleep", "rest", "nap")
+           else -> emptyList()
+          }
           val phase = if (taskPhaseKeywords.isNotEmpty()) {
            (activityElapsed / 2.8f).toInt() % taskPhaseKeywords.size
           } else 0
@@ -1478,10 +1496,9 @@ val animator = viewer.animator
            terms.any { name.contains(it) }
           } ?: -1
           var selectedAnimation = -1
-          if (!isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) {
-           selectedAnimation = findClip(taskPhaseKeywords[phase])
-          }
-          if (selectedAnimation < 0) selectedAnimation = findClip(keywords)
+          if (!isWalkingToActivity && postureLocked) selectedAnimation = findClip(postureKeywords)
+          if (selectedAnimation < 0 && !isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) selectedAnimation = findClip(taskPhaseKeywords[phase])
+          if (selectedAnimation < 0 && !postureLocked) selectedAnimation = findClip(keywords)
           // If this model has no clip for the requested action, return to a named
           // idle/standing clip instead of blindly replaying animation zero.
           if (selectedAnimation < 0) {
