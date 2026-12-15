@@ -942,7 +942,7 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
   else -> null
  }
  return when {
-  homelyActivity != null -> ConversationBehavior(homelyActivity, if (homelyActivity == "relaxing" || homelyActivity == "reading") "neutral" else "happy")
+  homelyActivity != null -> ConversationBehavior(homelyActivity, when (homelyActivity) { "crying" -> "sad"; "sitting", "lying_down", "sleeping", "reading", "relaxing", "getting_up" -> "neutral"; "laughing", "clapping", "cheering", "dancing", "jumping" -> "happy"; else -> "happy" })
   sadUser -> ConversationBehavior("comforting", "sad")
   laughing -> ConversationBehavior("laughing", "happy")
   celebration -> ConversationBehavior("celebrating", "happy")
