@@ -888,6 +888,20 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
   listOf("flipping my hair", "hair flip", "बाल झटक", "बालों को झटक").any { answer.contains(it) } -> "hair_flip"
   listOf("dancing", "dance with", "नाच रही", "नाच रहा", "डांस").any { answer.contains(it) } -> "dancing"
   listOf("posing", "strike a pose", "pose for", "पोज़").any { answer.contains(it) } -> "posing"
+  listOf("getting up", "standing up", "rise from", "उठ रही", "उठना", "खड़ी हो").any { answer.contains(it) } -> "getting_up"
+  listOf("sitting down", "sit down", "taking a seat", "बैठ रही", "बैठना").any { answer.contains(it) } -> "sitting"
+  listOf("lying down", "lie down", "lying on", "लेट रही", "लेटना").any { answer.contains(it) } -> "lying_down"
+  listOf("crying", "tears", "sobbing", "रो रही", "रोना", "आंसू").any { answer.contains(it) } -> "crying"
+  listOf("laughing", "giggle", "chuckling", "हंस रही", "हँस रही", "हंसना").any { answer.contains(it) } -> "laughing"
+  listOf("sleeping", "fall asleep", "taking a nap", "सो रही", "सोना", "नींद").any { answer.contains(it) } -> "sleeping"
+  listOf("yawning", "जम्हाई").any { answer.contains(it) } -> "yawning"
+  listOf("stretching", "morning stretch", "अंगड़ाई").any { answer.contains(it) } -> "stretching"
+  listOf("clapping", "applauding", "तालियां", "ताली").any { answer.contains(it) } -> "clapping"
+  listOf("cheering", "hooray").any { answer.contains(it) } -> "cheering"
+  listOf("shrugging", "कंधे उचक").any { answer.contains(it) } -> "shrugging"
+  listOf("kneeling", "घुटनों पर").any { answer.contains(it) } -> "kneeling"
+  listOf("running", "jogging", "दौड़").any { answer.contains(it) } -> "running"
+  listOf("jumping", "hop", "कूद").any { answer.contains(it) } -> "jumping"
   else -> null
  }
  // Explicit domestic requests remain the next priority when Ara's reply has no action cue.
@@ -911,6 +925,20 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
   listOf("reading a book", "read a book", "read something", "pick up a book", "let's read", "lets read", "padh rahi", "kitab padho", "किताब पढ़", "कुछ पढ़ो", "पढ़ने बैठ").any { user.contains(it) } -> "reading"
   listOf("relaxing", "sit with me", "come sit", "sit on the sofa", "sitting on sofa", "resting at home", "take a rest", "आराम कर", "आराम करो", "सोफे पर बैठ", "मेरे पास बैठ").any { user.contains(it) } -> "relaxing"
   listOf("setting the table", "set the table", "lay the table", "prepare the dining table", "table set karo", "टेबल सजाना", "टेबल लगा", "डाइनिंग टेबल").any { user.contains(it) } -> "setting_table"
+  listOf("get up", "stand up", "uth jao", "khadi ho jao", "उठो", "खड़ी हो जाओ", "खड़े हो जाओ").any { user.contains(it) } -> "getting_up"
+  listOf("sit down", "take a seat", "baith jao", "बैठो", "बैठ जाओ", "कुर्सी पर बैठ").any { user.contains(it) } -> "sitting"
+  listOf("lie down", "lay down", "go to bed", "let jao", "लेट जाओ", "लेटो", "बिस्तर पर लेटो").any { user.contains(it) } -> "lying_down"
+  listOf("cry", "start crying", "sob", "rona", "ro do", "रोओ", "रोना", "आंसू बहाओ").any { user.contains(it) } -> "crying"
+  listOf("laugh", "laugh out loud", "giggle", "hanso", "हंसो", "हँसो", "जोर से हंस").any { user.contains(it) } -> "laughing"
+  listOf("sleep", "go to sleep", "take a nap", "so jao", "सो जाओ", "सोना").any { user.contains(it) } -> "sleeping"
+  listOf("yawn", "jamhaai", "जम्हाई लो").any { user.contains(it) } -> "yawning"
+  listOf("stretch", "do a stretch", "angdai", "अंगड़ाई लो").any { user.contains(it) } -> "stretching"
+  listOf("clap", "clap your hands", "taali bajao", "ताली बजाओ", "तालियां बजाओ").any { user.contains(it) } -> "clapping"
+  listOf("cheer", "cheer me", "खुशी मनाओ").any { user.contains(it) } -> "cheering"
+  listOf("shrug", "shrug your shoulders", "कंधे उचकाओ").any { user.contains(it) } -> "shrugging"
+  listOf("kneel", "kneel down", "घुटनों पर बैठो").any { user.contains(it) } -> "kneeling"
+  listOf("run", "run around", "दौड़ो", "भागो").any { user.contains(it) } -> "running"
+  listOf("jump", "jump up", "कूदो").any { user.contains(it) } -> "jumping"
   else -> null
  }
  return when {
@@ -1291,6 +1319,19 @@ val animator = viewer.animator
            "dancing" -> listOf("dance", "danc", "groove", "twirl", "celebrat", "happy")
            "posing" -> listOf("pose", "model", "fashion", "turn", "stand", "idle")
            "setting_table" -> listOf("table", "plate", "dining", "arrange", "set")
+           "getting_up" -> listOf("stand up", "get up", "rise", "standing", "stand", "idle")
+           "sitting" -> listOf("sit down", "sitting", "sit", "chair", "sofa", "rest")
+           "lying_down" -> listOf("lie down", "lying", "lie", "sleep", "rest", "relax")
+           "crying" -> listOf("cry", "sob", "weep", "sad", "wipe tears", "comfort")
+           "sleeping" -> listOf("sleep", "lying", "rest", "nap", "idle")
+           "yawning" -> listOf("yawn", "stretch", "sleep", "idle")
+           "stretching" -> listOf("stretch", "morning", "yawn", "warm up")
+           "clapping" -> listOf("clap", "applause", "cheer", "celebrate")
+           "cheering" -> listOf("cheer", "celebrate", "clap", "happy", "dance")
+           "shrugging" -> listOf("shrug", "gesture", "confused", "what")
+           "kneeling" -> listOf("kneel", "kneeling", "down", "sit")
+           "running" -> listOf("run", "running", "jog", "locomotion", "walk", "move")
+           "jumping" -> listOf("jump", "hop", "leap", "dance", "cheer")
            "listening" -> listOf("listen", "attentive", "nod", "idle", "stand", "rest")
            "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
            else -> listOf("idle", "stand", "rest")
