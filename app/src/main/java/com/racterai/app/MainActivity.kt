@@ -902,6 +902,21 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
   listOf("kneeling", "घुटनों पर").any { answer.contains(it) } -> "kneeling"
   listOf("running", "jogging", "दौड़").any { answer.contains(it) } -> "running"
   listOf("jumping", "hop", "कूद").any { answer.contains(it) } -> "jumping"
+  listOf("phone call", "calling you", "talking on the phone", "फोन पर बात").any { answer.contains(it) } -> "phone_call"
+  listOf("texting", "sending a message", "typing on my phone", "मैसेज टाइप").any { answer.contains(it) } -> "texting"
+  listOf("taking a picture", "taking a photo", "photographing", "फोटो खींच").any { answer.contains(it) } -> "taking_picture"
+  listOf("sweeping", "sweep the floor", "झाड़ू लगा").any { answer.contains(it) } -> "sweeping"
+  listOf("looking around", "look around", "चारों ओर देख").any { answer.contains(it) } -> "looking_around"
+  listOf("leaning on the wall", "lean against the wall", "दीवार से टिक").any { answer.contains(it) } -> "leaning_wall"
+  listOf("bowing", "take a bow", "झुककर अभिवादन").any { answer.contains(it) } -> "bowing"
+  listOf("thumbs up", "अंगूठा दिखा").any { answer.contains(it) } -> "thumbs_up"
+  listOf("pointing", "point at", "इशारा कर").any { answer.contains(it) } -> "pointing"
+  listOf("crouching", "crouch down", "झुककर बैठ").any { answer.contains(it) } -> "crouching"
+  listOf("swimming", "swim forward", "तैर").any { answer.contains(it) } -> "swimming"
+  listOf("push-ups", "push ups", "पुशअप").any { answer.contains(it) } -> "pushups"
+  listOf("doing squats", "squat exercise", "स्क्वाट").any { answer.contains(it) } -> "squatting"
+  listOf("climbing a ladder", "climb the ladder", "सीढ़ी चढ़").any { answer.contains(it) } -> "climbing"
+  listOf("falling down", "fall to the ground", "गिर").any { answer.contains(it) } -> "falling"
   else -> null
  }
  // Explicit domestic requests remain the next priority when Ara's reply has no action cue.
@@ -939,6 +954,21 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
   listOf("kneel", "kneel down", "घुटनों पर बैठो").any { user.contains(it) } -> "kneeling"
   listOf("run", "run around", "दौड़ो", "भागो").any { user.contains(it) } -> "running"
   listOf("jump", "jump up", "कूदो").any { user.contains(it) } -> "jumping"
+  listOf("make a phone call", "phone call", "फोन करो").any { user.contains(it) } -> "phone_call"
+  listOf("send a text", "start texting", "मैसेज टाइप करो").any { user.contains(it) } -> "texting"
+  listOf("take a photo", "take a picture", "फोटो खींचो").any { user.contains(it) } -> "taking_picture"
+  listOf("sweep the floor", "झाड़ू लगाओ").any { user.contains(it) } -> "sweeping"
+  listOf("look around", "चारों ओर देखो").any { user.contains(it) } -> "looking_around"
+  listOf("lean on the wall", "दीवार से टिक जाओ").any { user.contains(it) } -> "leaning_wall"
+  listOf("take a bow", "झुककर सलाम करो").any { user.contains(it) } -> "bowing"
+  listOf("show thumbs up", "अंगूठा दिखाओ").any { user.contains(it) } -> "thumbs_up"
+  listOf("point at me", "इशारा करो").any { user.contains(it) } -> "pointing"
+  listOf("crouch down", "नीचे झुको").any { user.contains(it) } -> "crouching"
+  listOf("go swimming", "तैरो").any { user.contains(it) } -> "swimming"
+  listOf("push ups", "pushups", "पुशअप करो").any { user.contains(it) } -> "pushups"
+  listOf("do squats", "स्क्वाट करो").any { user.contains(it) } -> "squatting"
+  listOf("climb a ladder", "सीढ़ी चढ़ो").any { user.contains(it) } -> "climbing"
+  listOf("fall down", "नीचे गिरो").any { user.contains(it) } -> "falling"
   else -> null
  }
  return when {
@@ -1332,6 +1362,21 @@ val animator = viewer.animator
            "kneeling" -> listOf("kneel", "kneeling", "down", "sit")
            "running" -> listOf("run", "running", "jog", "locomotion", "walk", "move")
            "jumping" -> listOf("jump", "hop", "leap", "dance", "cheer")
+           "phone_call" -> listOf("phone call", "call", "talk on phone")
+           "texting" -> listOf("text", "typing", "phone")
+           "taking_picture" -> listOf("take picture", "camera", "photograph")
+           "sweeping" -> listOf("sweep", "broom")
+           "looking_around" -> listOf("look around", "looking", "search")
+           "leaning_wall" -> listOf("lean on wall", "lean", "wall")
+           "bowing" -> listOf("bow", "bowing")
+           "thumbs_up" -> listOf("thumbs up", "thumb")
+           "pointing" -> listOf("point", "pointing", "gesture")
+           "crouching" -> listOf("crouch", "crouching")
+           "swimming" -> listOf("swim", "tread water", "breaststroke", "backstroke")
+           "pushups" -> listOf("push up", "pushup", "push-ups")
+           "squatting" -> listOf("squat", "squatting")
+           "climbing" -> listOf("climb ladder", "climbing", "climb")
+           "falling" -> listOf("fall", "knockdown", "hit reaction")
            "listening" -> listOf("listen", "attentive", "nod", "idle", "stand", "rest")
            "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
            else -> listOf("idle", "stand", "rest")
