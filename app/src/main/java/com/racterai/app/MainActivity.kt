@@ -373,10 +373,13 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     else -> behavior.activity.takeIf { it != "idle" } ?: when (conversationPosture) { "sitting" -> "sitting"; "lying" -> "lying_down"; else -> "idle" }
    }
    if (selectedActivity in homeActivities) lastSpontaneousActivity = selectedActivity
-   conversationActivity = when {
-    selectedActivity in homeActivities -> selectedActivity
-    selectedActivity in setOf("sitting", "getting_up", "lying_down", "sleeping", "reading", "relaxing") -> selectedActivity
-    else -> when (conversationPosture) { "sitting" -> "sitting"; "lying" -> "lying_down"; else -> "idle" }
+   // Keep every selected action (including playful/teasing gestures) alive after TTS.
+   // Previously only homeActivities and a small posture set survived; all other
+   // actions were silently converted to idle as soon as speech ended.
+   conversationActivity = if (selectedActivity != "idle") selectedActivity else when (conversationPosture) {
+    "sitting" -> "sitting"
+    "lying" -> "lying_down"
+    else -> "idle"
    }
    val activeActivity = selectedActivity
    if ((videoMode || voiceMode) && speakerOn) {
@@ -416,7 +419,37 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  }
 
  LaunchedEffect(Unit) {
+  // Autonomous live-call activity scheduler. The microphone can remain open while
+  // Ara performs a short animation; this runs only between user/AI speech turns.
+  var nextSpontaneousAtNanos = System.nanoTime() + 3_000_000_000L
+  var spontaneousUntilNanos = 0L
+  val liveActivities = listOf(
+   "beach_walk", "beach_volleyball", "beach_sunset",
+   "teasing", "playful", "winking", "hair_flip", "dancing", "posing",
+   "stretching", "looking_around", "clapping", "cheering"
+  )
   while (true) {
+   val nowNanos = System.nanoTime()
+   val liveCallActive = (videoMode || voiceMode) && micOn && !busy
+   if (liveCallActive && MainActivity.audioState == "input") {
+    if (spontaneousUntilNanos == 0L && nowNanos >= nextSpontaneousAtNanos) {
+     val nextAction = liveActivities.filter { it != lastSpontaneousActivity }.randomOrNull() ?: "playful"
+     avatarActivity = nextAction
+     lastSpontaneousActivity = nextAction
+     spontaneousUntilNanos = nowNanos + (4L + kotlin.random.Random.nextLong(0L, 4L)) * 1_000_000_000L
+    } else if (spontaneousUntilNanos != 0L && nowNanos >= spontaneousUntilNanos) {
+     avatarActivity = when (conversationPosture) {
+      "sitting" -> "sitting"
+      "lying" -> "lying_down"
+      else -> "listening"
+     }
+     spontaneousUntilNanos = 0L
+     nextSpontaneousAtNanos = nowNanos + (7L + kotlin.random.Random.nextLong(0L, 8L)) * 1_000_000_000L
+    }
+   } else if (!liveCallActive || MainActivity.audioState == "output") {
+    spontaneousUntilNanos = 0L
+    nextSpontaneousAtNanos = nowNanos + 3_000_000_000L
+   }
    micAudioState = MainActivity.audioState
    val voiceError = MainActivity.pendingVoiceError
    if (!voiceError.isNullOrBlank()) {
