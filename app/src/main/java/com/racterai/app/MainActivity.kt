@@ -1137,7 +1137,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // Periodically move into a true video-call portrait while she is speaking.
      val callCloseCenter = doubleArrayOf(0.0, 0.82, 0.0)
-     val callCloseDistance = 0.84
+     val callCloseDistance = 0.70
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
