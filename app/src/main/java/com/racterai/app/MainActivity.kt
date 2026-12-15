@@ -1163,7 +1163,13 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         val beachBounds = beachAsset.boundingBox
         val beachCenter = beachBounds.center
         val beachHalf = beachBounds.halfExtent
-        val beachScale = 8.0f
+        // The source beach asset is authored at a much larger scale than Ara's
+        // normalized 1-unit-tall avatar. Fit its horizontal footprint to a
+        // compact 12-unit game-world area and never upscale beyond the apartment.
+        val beachWidth = (beachHalf[0] * 2f).coerceAtLeast(0.001f)
+        val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
+        val beachMaxSpan = maxOf(beachWidth, beachDepth)
+        val beachScale = (12.0f / beachMaxSpan).coerceIn(0.01f, 0.72f)
         val beachFloor = -0.5f
         val beachTransform = floatArrayOf(
          beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
