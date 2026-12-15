@@ -35,7 +35,7 @@ jobs:
         run: npx -y ara3d@0.28.0 presets
       - name: Generate customized Ara 3D Oracle character
         run: |
-          npx -y ara3d@0.28.0 export --params character/ara-homely.json --formats glb --animations all --detail medium --out build/ara-character
+          npx -y ara3d@0.28.0 export --params character/ara-homely.json --formats glb --detail medium --out build/ara-character
           MODEL="$(find build/ara-character -type f -name '*.glb' -print -quit)"
           test -n "$MODEL"
           node - "$MODEL" <<'NODE'
@@ -70,7 +70,7 @@ jobs:
           cat > app/src/main/assets/ARA3D_CREDIT.txt <<'EOF'
           Character generated with Ara 3D Gen (https://ara3dgen.com/).
           Ara 3D Gen code is MIT-licensed; character data is based on CC0 MakeHuman assets.
-          Ara 3D Gen preset: Gala Guest.
+          Ara 3D Gen preset: The Oracle.
           Rigged Oracle GLB with the complete Ara 3D Gen animation library (261 retargeted clips), facial expression blend shapes and speech visemes.
           EOF
       - name: Commit generated avatar
