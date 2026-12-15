@@ -824,11 +824,11 @@ private fun homeActivityOffset(activity: String): FloatArray {
   "cleaning" -> floatArrayOf(1.25f, 0f, 0.45f)
   "laundry" -> floatArrayOf(-1.15f, 0f, 1.05f)
   "gardening" -> floatArrayOf(-3.0f, 0f, 0.15f)
-  "beach_walk" -> floatArrayOf(0f, 0f, -2.4f)
-  "beach_relaxing" -> floatArrayOf(2.2f, 0f, -2.1f)
-  "beach_volleyball" -> floatArrayOf(-2.2f, 0f, -2.0f)
-  "beach_picnic" -> floatArrayOf(1.5f, 0f, -3.0f)
-  "beach_sunset" -> floatArrayOf(-1.5f, 0f, -3.1f)
+  "beach_walk" -> floatArrayOf(0f, 0f, -8f)
+  "beach_relaxing" -> floatArrayOf(9f, 0f, -7f)
+  "beach_volleyball" -> floatArrayOf(-9f, 0f, -6f)
+  "beach_picnic" -> floatArrayOf(7f, 0f, -12f)
+  "beach_sunset" -> floatArrayOf(-7f, 0f, -13f)
   "reading" -> floatArrayOf(1.55f, 0f, 0.75f)
   "relaxing" -> floatArrayOf(1.7f, 0f, 0.05f)
   else -> floatArrayOf(0f, 0f, 0f)
@@ -1072,8 +1072,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var cameraFromCenter = wideCenter.copyOf()
      var cameraToEye = wideEye.copyOf()
      var cameraToCenter = wideCenter.copyOf()
-     // Smooth third-person camera tracking: follow Ara's root through the apartment
-     // instead of leaving the viewport fixed at her original spawn point.
+     // Smooth third-person camera tracking: keep Ara anchored while the beach world
+     // scrolls around her, creating the sense of travelling through a 3D game world.
      var cameraFollowX = 0f
      var cameraFollowY = 0f
      var cameraFollowZ = 0f
@@ -1087,6 +1087,19 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var homeMotionCurrent = floatArrayOf(0f, 0f, 0f)
      var homeMotionStartNanos = 0L
      var homeMotionActive = false
+     // A continuous multi-waypoint route makes beach_walk feel like exploration,
+     // with the scenery moving around Ara instead of a short one-off step.
+     val beachWalkRoute = listOf(
+      floatArrayOf(0f, 0f, -8f),
+      floatArrayOf(-6f, 0f, -10f),
+      floatArrayOf(-10f, 0f, -5f),
+      floatArrayOf(-4f, 0f, 0f),
+      floatArrayOf(5f, 0f, -4f),
+      floatArrayOf(10f, 0f, -10f),
+      floatArrayOf(4f, 0f, -15f),
+      floatArrayOf(-5f, 0f, -14f)
+     )
+     var beachWalkWaypointIndex = 0
      val homePropMotions = mutableListOf<HomePropMotion>()
      var rightHandEntity = 0
      var leftHandEntity = 0
@@ -1152,17 +1165,20 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachBounds = beachAsset.boundingBox
        val beachCenter = beachBounds.center
        val beachHalf = beachBounds.halfExtent
-       // Fit the beach to a compact game-world area around Ara.
+       // Scale the complete beach to a broad, walkable game-world footprint.
+       // The previous 12 m target and 0.72 upper clamp made some source GLBs
+       // appear as a tiny prop in front of Ara instead of a surrounding world.
        val beachWidth = (beachHalf[0] * 2f).coerceAtLeast(0.001f)
        val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
        val beachMaxSpan = maxOf(beachWidth, beachDepth)
-       val beachScale = (12.0f / beachMaxSpan).coerceIn(0.01f, 0.72f)
+       val beachScale = (42.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
        val beachFloor = -0.5f
        val beachTransform = floatArrayOf(
         beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
         -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
+       Log.i("RacterAI", "Beach world bounds: ${beachWidth}m x ${beachDepth}m, scale=$beachScale, target span=42m")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
        viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
        environmentMotionRoots.add(beachRootInstance to beachTransform.copyOf())
@@ -1189,8 +1205,18 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          homeMotionStartNanos = frameTimeNanos
          homeMotionActive = true
         }
+        // While beach_walk remains active, keep selecting new waypoints after each
+        // segment so the beach continues to scroll past Ara like a game level.
+        if (destinationKey == "beach_walk" && !homeMotionActive) {
+         beachWalkWaypointIndex = (beachWalkWaypointIndex + 1) % beachWalkRoute.size
+         homeMotionFrom = homeMotionCurrent.copyOf()
+         homeMotionTo = beachWalkRoute[beachWalkWaypointIndex].copyOf()
+         homeMotionStartNanos = frameTimeNanos
+         homeMotionActive = true
+        }
         if (homeMotionActive) {
-         val travel = ((frameTimeNanos - homeMotionStartNanos) / 2_200_000_000.0).toFloat().coerceIn(0f, 1f)
+         val segmentSeconds = if (destinationKey == "beach_walk") 3.6 else 2.2
+         val travel = ((frameTimeNanos - homeMotionStartNanos) / (segmentSeconds * 1_000_000_000.0)).toFloat().coerceIn(0f, 1f)
          val easedTravel = travel * travel * (3f - 2f * travel)
          homeMotionCurrent = FloatArray(3) { axis ->
           homeMotionFrom[axis] + (homeMotionTo[axis] - homeMotionFrom[axis]) * easedTravel
@@ -1243,6 +1269,11 @@ val animator = viewer.animator
            "explaining" -> listOf("explain", "gesture", "point", "present", "talk", "speak")
            "reacting" -> listOf("surpris", "react", "astonish", "talk", "speak")
            "speaking" -> listOf("talk", "speak", "conversation")
+           "beach_walk" -> listOf("walk", "walking", "locomotion", "move", "stroll")
+           "beach_relaxing" -> listOf("relax", "rest", "sit", "lie", "sunbathe", "idle")
+           "beach_volleyball" -> listOf("volleyball", "sport", "jump", "throw", "hit", "cheer", "dance")
+           "beach_picnic" -> listOf("picnic", "sit", "eat", "serve", "relax")
+           "beach_sunset" -> listOf("look", "watch", "point", "stand", "idle")
            "cooking" -> listOf("cook", "cooking", "kitchen", "prepare", "stir", "chop")
            "making_tea" -> listOf("tea", "coffee", "pour", "kettle", "cup", "serve")
            "serving" -> listOf("serve", "serving", "tray", "food", "plate", "carry")
