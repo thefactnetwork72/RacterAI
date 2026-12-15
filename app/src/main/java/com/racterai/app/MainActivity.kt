@@ -306,6 +306,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  val imageGenerating = imageGenerationCount > 0
  var avatarActivity by remember { mutableStateOf("idle") }
  var conversationActivity by remember { mutableStateOf("idle") }
+ var conversationPosture by remember { mutableStateOf("standing") }
+ var lastSpontaneousActivity by remember { mutableStateOf("beach_walk") }
  var chat by remember {
   mutableStateOf(runCatching {
    val saved = JSONArray(prefs.getString("chat_history", "[]") ?: "[]")
