@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   }
  }
  private fun stopSpeechOutput() { tts?.stop(); currentViseme = -1; currentExpression = "neutral"; if (!recognizerActive) audioState = "idle" }
- private fun stopVoice() { recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
+ private fun stopVoice() { ++recognizerGeneration; recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
   // Recognition is strictly paused during AI speech to prevent TTS from
   // being cut off by microphone callbacks or the live-session retry loop.
@@ -449,7 +449,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = { videoMode = false; onStop(); micOn = false; avatarActivity = "idle" }) {
+      IconButton(onClick = { onStop(); MainActivity.pendingVoiceText = null; MainActivity.pendingVoiceError = null; MainActivity.audioState = "idle"; micAudioState = "idle"; videoMode = false; voiceMode = false; micOn = false; avatarActivity = "idle" }) {
        Icon(Icons.Default.ArrowBack, "Back to chat", tint = MaterialTheme.colorScheme.onSurface)
       }
       Column(Modifier.weight(1f)) {
@@ -471,7 +471,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        if (!speakerOn) { onMuteOutput(); avatarActivity = if (micOn) "listening" else "idle" }
       }
       ControlButton(Icons.Default.CallEnd, "End call", false, true) {
-       onStop(); micOn = false; avatarActivity = "idle"; conversationActivity = "idle"; videoMode = false
+       onStop(); MainActivity.pendingVoiceText = null; MainActivity.pendingVoiceError = null; MainActivity.audioState = "idle"; micAudioState = "idle"; micOn = false; voiceMode = false; avatarActivity = "idle"; conversationActivity = "idle"; videoMode = false
       }
      }
     }
