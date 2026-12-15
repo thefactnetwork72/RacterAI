@@ -431,13 +431,21 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   while (true) {
    val nowNanos = System.nanoTime()
    val liveCallActive = (videoMode || voiceMode) && micOn && !busy
-   if (liveCallActive && MainActivity.audioState == "input" && conversationActivity == "idle") {
+   val neutralConversationState = conversationActivity in setOf("idle", "speaking", "listening")
+   if (liveCallActive && MainActivity.audioState == "input" &&
+       (neutralConversationState || spontaneousUntilNanos != 0L)) {
     if (spontaneousUntilNanos == 0L && nowNanos >= nextSpontaneousAtNanos) {
      val nextAction = liveActivities.filter { it != lastSpontaneousActivity }.randomOrNull() ?: "playful"
+     conversationActivity = nextAction
      avatarActivity = nextAction
      lastSpontaneousActivity = nextAction
      spontaneousUntilNanos = nowNanos + (4L + kotlin.random.Random.nextLong(0L, 4L)) * 1_000_000_000L
     } else if (spontaneousUntilNanos != 0L && nowNanos >= spontaneousUntilNanos) {
+     conversationActivity = when (conversationPosture) {
+      "sitting" -> "sitting"
+      "lying" -> "lying_down"
+      else -> "idle"
+     }
      avatarActivity = when (conversationPosture) {
       "sitting" -> "sitting"
       "lying" -> "lying_down"
