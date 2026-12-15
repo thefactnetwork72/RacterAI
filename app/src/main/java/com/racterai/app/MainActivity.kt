@@ -419,9 +419,9 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  }
 
  LaunchedEffect(Unit) {
-  // Autonomous live-call activity scheduler. The microphone can remain open while
-  // Ara performs a short animation; this runs only between user/AI speech turns.
-  var nextSpontaneousAtNanos = System.nanoTime() + 3_000_000_000L
+  // Run spontaneous actions during listening and AI speech. Previously the
+  // output state reset the timer every frame, leaving Ara standing while talking.
+  var nextSpontaneousAtNanos = System.nanoTime() + 1_500_000_000L
   var spontaneousUntilNanos = 0L
   val liveActivities = listOf(
    "beach_walk", "beach_volleyball", "beach_sunset",
@@ -432,7 +432,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val nowNanos = System.nanoTime()
    val liveCallActive = (videoMode || voiceMode) && micOn && !busy
    val neutralConversationState = conversationActivity in setOf("idle", "speaking", "listening")
-   if (liveCallActive && MainActivity.audioState == "input" &&
+   if (liveCallActive && MainActivity.audioState in setOf("input", "output", "idle") &&
        (neutralConversationState || spontaneousUntilNanos != 0L)) {
     if (spontaneousUntilNanos == 0L && nowNanos >= nextSpontaneousAtNanos) {
      val nextAction = liveActivities.filter { it != lastSpontaneousActivity }.randomOrNull() ?: "playful"
@@ -452,11 +452,11 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       else -> "listening"
      }
      spontaneousUntilNanos = 0L
-     nextSpontaneousAtNanos = nowNanos + (7L + kotlin.random.Random.nextLong(0L, 8L)) * 1_000_000_000L
+     nextSpontaneousAtNanos = nowNanos + (3L + kotlin.random.Random.nextLong(0L, 4L)) * 1_000_000_000L
     }
-   } else if (!liveCallActive || MainActivity.audioState == "output") {
+   } else if (!liveCallActive) {
     spontaneousUntilNanos = 0L
-    nextSpontaneousAtNanos = nowNanos + 3_000_000_000L
+    nextSpontaneousAtNanos = nowNanos + 1_500_000_000L
    }
    micAudioState = MainActivity.audioState
    val voiceError = MainActivity.pendingVoiceError
