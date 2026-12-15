@@ -1525,10 +1525,24 @@ private suspend fun askCohere(apiKey: String, personality: String, language: Str
   }
   val body = JSONObject().put("model", "command-a-03-2025").put("messages", messages)
   connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-  val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-  val response = stream.bufferedReader().use { it.readText() }; connection.disconnect()
-  val json = JSONObject(response)
-  if (json.has("message")) json.getJSONObject("message").getJSONArray("content").getJSONObject(0).optString("text")
-  else "Cohere error: " + json.optString("message", "Request failed")
+  val statusCode = connection.responseCode
+  val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+  val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+  connection.disconnect()
+  val json = runCatching { JSONObject(response) }.getOrNull()
+  if (statusCode !in 200..299) {
+   val errorValue = json?.opt("message")
+   val detail = when (errorValue) {
+    is String -> errorValue
+    is JSONObject -> errorValue.optString("message", errorValue.toString())
+    else -> json?.optString("error", "").orEmpty().ifBlank { response.ifBlank { "Request failed" } }
+   }
+   "Cohere error (HTTP $statusCode): $detail"
+  } else {
+   val message = json?.optJSONObject("message")
+   val content = message?.optJSONArray("content")
+   val answer = content?.optJSONObject(0)?.optString("text").orEmpty()
+   answer.ifBlank { "Cohere response format unexpected. Please try again." }
+  }
  } catch (e: Exception) { "Connection error: " + (e.localizedMessage ?: "Please try again.") }
 }
