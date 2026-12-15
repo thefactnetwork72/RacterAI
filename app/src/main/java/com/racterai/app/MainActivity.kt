@@ -189,8 +189,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
   }
  }
- private fun stopSpeechOutput() { tts?.stop(); currentViseme = -1; currentExpression = "neutral"; if (!recognizerActive) audioState = "idle" }
- private fun stopVoice() { ++recognizerGeneration; recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
+ private fun stopSpeechOutput() { tts?.stop(); currentSpeechText = ""; currentViseme = -1; currentExpression = "neutral"; if (!recognizerActive) audioState = "idle" }
+ private fun stopVoice() { ++recognizerGeneration; recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); currentSpeechText = ""; currentViseme = -1; currentExpression = "neutral"; pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
  private fun startListening() {
   // Recognition is strictly paused during AI speech to prevent TTS from
   // being cut off by microphone callbacks or the live-session retry loop.
