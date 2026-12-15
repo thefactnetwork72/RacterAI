@@ -302,7 +302,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var speakerOn by remember { mutableStateOf(true) }
  var input by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
- var imageGenerating by remember { mutableStateOf(false) }
+ var imageGenerationCount by remember { mutableStateOf(0) }
+ val imageGenerating = imageGenerationCount > 0
  var avatarActivity by remember { mutableStateOf("idle") }
  var conversationActivity by remember { mutableStateOf("idle") }
  var chat by remember {
@@ -380,8 +381,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val wantsImage = imageGenerationEnabled || Regex("(generate|create|draw|make|banao|बनाओ|बना दो|तस्वीर|चित्र)\\s*(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra|तस्वीर|चित्र)?|(?:image|picture|photo|tasveer|तस्वीर|चित्र)\\s*(banao|बनाओ|बना दो)", RegexOption.IGNORE_CASE).containsMatchIn(message)
    if (wantsImage) {
     val transcript = (history + ("Ara" to answer)).takeLast(10).joinToString("\\n") { it.first + ": " + it.second }
+    imageGenerationCount++
     scope.launch {
-     imageGenerating = true
      try {
       val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
       val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
@@ -392,7 +393,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        chat = chat + ("Ara" to error)
       }
      } finally {
-      imageGenerating = false
+      imageGenerationCount = (imageGenerationCount - 1).coerceAtLeast(0)
      }
     }
    }
