@@ -1,4 +1,4 @@
 Character generated with Ara 3D Gen (https://ara3dgen.com/).
 Ara 3D Gen code is MIT-licensed; character data is based on CC0 MakeHuman assets.
-Ara 3D Gen preset: Gala Guest.
-Rigged GLB with idle/walk/run/emotes animations, facial expression blend shapes and speech visemes.
+Ara 3D Gen preset: The Oracle.
+Rigged Oracle GLB with the complete Ara 3D Gen animation library (261 retargeted clips), facial expression blend shapes and speech visemes.
