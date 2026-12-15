@@ -719,55 +719,73 @@ private data class FilamentEnvironmentHandle(
 private const val HOME_WORLD_MODEL_URL = "https://cdn.3dassets.dev/assets/29882/v1/model.glb"
 private const val BEACH_WORLD_MODEL_URL = "https://cdn.mint.gg/owned-artifacts/25ace83e0db508ed3a3ec8f46b3c01576e655fd66b7a996753c5b4173ffc3010"
 
-private suspend fun downloadBeachWorldModel(context: Context): ByteBuffer = withContext(Dispatchers.IO) {
- val cachedModel = File(context.cacheDir, "racterai-low-poly-beach-scene.glb")
- if (!cachedModel.exists() || cachedModel.length() < 1_000_000L) {
-  val connection = (URL(BEACH_WORLD_MODEL_URL).openConnection() as HttpURLConnection).apply {
+private fun isValidWorldGlb(file: File, minimumBytes: Long): Boolean {
+ if (!file.isFile || file.length() < minimumBytes || file.length() < 12L) return false
+ return try {
+  java.io.RandomAccessFile(file, "r").use { input ->
+   val header = ByteArray(12)
+   input.readFully(header)
+   val values = ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+   val magic = values.int
+   val version = values.int
+   val declaredLength = values.int.toLong() and 0xffffffffL
+   magic == 0x46546C67 && version == 2 && declaredLength == file.length()
+  }
+ } catch (_: Exception) {
+  false
+ }
+}
+
+private suspend fun downloadWorldModel(
+ context: Context,
+ modelUrl: String,
+ cacheFileName: String,
+ minimumBytes: Long,
+ readTimeoutMs: Int
+): ByteBuffer = withContext(Dispatchers.IO) {
+ val cachedModel = File(context.cacheDir, cacheFileName)
+ if (!isValidWorldGlb(cachedModel, minimumBytes)) {
+  cachedModel.delete()
+  val temporaryModel = File(context.cacheDir, "$cacheFileName.part")
+  temporaryModel.delete()
+  val connection = (URL(modelUrl).openConnection() as HttpURLConnection).apply {
    requestMethod = "GET"
    connectTimeout = 20000
-   readTimeout = 45000
+   readTimeout = readTimeoutMs
    instanceFollowRedirects = true
    setRequestProperty("User-Agent", "RacterAI/1.0")
   }
   try {
-   if (connection.responseCode !in 200..299) throw IllegalStateException("Beach GLB download failed: HTTP ${connection.responseCode}")
-   connection.inputStream.use { input -> cachedModel.outputStream().use { output -> input.copyTo(output) } }
-  } finally { connection.disconnect() }
+   val responseCode = connection.responseCode
+   if (responseCode !in 200..299) {
+    throw IllegalStateException("World model download failed: HTTP $responseCode")
+   }
+   connection.inputStream.use { input ->
+    temporaryModel.outputStream().use { output -> input.copyTo(output) }
+   }
+   if (!isValidWorldGlb(temporaryModel, minimumBytes)) {
+    throw IllegalStateException("Downloaded world GLB is incomplete or invalid")
+   }
+   if (!temporaryModel.renameTo(cachedModel)) {
+    throw IllegalStateException("Could not safely save downloaded world GLB")
+   }
+  } finally {
+   connection.disconnect()
+   temporaryModel.delete()
+  }
  }
- if (cachedModel.length() < 1_000_000L) {
+ if (!isValidWorldGlb(cachedModel, minimumBytes)) {
   cachedModel.delete()
-  throw IllegalStateException("Downloaded beach GLB is incomplete")
+  throw IllegalStateException("Cached world GLB is incomplete or invalid")
  }
  ByteBuffer.wrap(cachedModel.readBytes())
 }
 
-private suspend fun downloadHomeWorldModel(context: Context): ByteBuffer = withContext(Dispatchers.IO) {
- val cachedModel = File(context.cacheDir, "oracle-one-bedroom-flat.glb")
- if (!cachedModel.exists() || cachedModel.length() < 300_000L) {
-  val connection = (URL(HOME_WORLD_MODEL_URL).openConnection() as HttpURLConnection).apply {
-   requestMethod = "GET"
-   connectTimeout = 20000
-   readTimeout = 30000
-   instanceFollowRedirects = true
-   setRequestProperty("User-Agent", "RacterAI/1.0")
-  }
-  try {
-   if (connection.responseCode !in 200..299) {
-    throw IllegalStateException("Home world download failed: HTTP ${connection.responseCode}")
-   }
-   connection.inputStream.use { input ->
-    cachedModel.outputStream().use { output -> input.copyTo(output) }
-   }
-  } finally {
-   connection.disconnect()
-  }
- }
- if (cachedModel.length() < 300_000L) {
-  cachedModel.delete()
-  throw IllegalStateException("Downloaded home world GLB is incomplete")
- }
- ByteBuffer.wrap(cachedModel.readBytes())
-}
+private suspend fun downloadBeachWorldModel(context: Context): ByteBuffer =
+ downloadWorldModel(context, BEACH_WORLD_MODEL_URL, "racterai-low-poly-beach-scene.glb", 1_000_000L, 45000)
+
+private suspend fun downloadHomeWorldModel(context: Context): ByteBuffer =
+ downloadWorldModel(context, HOME_WORLD_MODEL_URL, "oracle-one-bedroom-flat.glb", 300_000L, 30000)
 
 private fun homeActivityOffset(activity: String): FloatArray {
  // Offsets are relative to Ara's original spawn point at the apartment's centre.
