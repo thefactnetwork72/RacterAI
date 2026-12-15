@@ -1129,7 +1129,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // look-at point around Ara's face/shoulder line and avoid showing the beach
      // or lower body taking over the portrait while she speaks.
      val closeCenter = doubleArrayOf(0.0, 0.74, 0.0)
-     val closeDistance = 1.22
+     val closeDistance = 0.75
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
