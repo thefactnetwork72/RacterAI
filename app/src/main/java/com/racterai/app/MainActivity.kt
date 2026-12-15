@@ -1117,16 +1117,27 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Conversation framing is a cinematic head-and-shoulders shot: keep the
      // look-at point around Ara's face/shoulder line and avoid showing the beach
      // or lower body taking over the portrait while she speaks.
-     val closeCenter = doubleArrayOf(0.0, 0.64, 0.0)
-     val closeDistance = 1.38
+     val closeCenter = doubleArrayOf(0.0, 0.74, 0.0)
+     val closeDistance = 1.22
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
       closeCenter[2] - wideForward[2] * closeDistance
      )
+     // Periodically move into a true video-call portrait while she is speaking.
+     val callCloseCenter = doubleArrayOf(0.0, 0.82, 0.0)
+     val callCloseDistance = 0.84
+     val callCloseEye = doubleArrayOf(
+      callCloseCenter[0] - wideForward[0] * callCloseDistance,
+      callCloseCenter[1] - wideForward[1] * callCloseDistance,
+      callCloseCenter[2] - wideForward[2] * callCloseDistance
+     )
+     var speechStartNanos = 0L
+     var wasSpeaking = false
      var cameraTransitionStartNanos = 0L
      var cameraTransitionActive = false
      var lastCameraClose = false
+     var lastCameraCallClose = false
      var cameraFromEye = wideEye.copyOf()
      var cameraFromCenter = wideCenter.copyOf()
      var cameraToEye = wideEye.copyOf()
@@ -1184,6 +1195,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
        val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
+       // transformToUnitCube centers Ara at the origin, leaving her feet close to
+       // the beach GLB's minimum-Y plane. Lift her slightly above the sand surface.
+       avatarBaseTransform[13] += 0.12f
+       viewer.engine.transformManager.setTransform(avatarRootInstance, avatarBaseTransform)
        homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
 
        val avatarNames = loadedAsset.entities.map { entity ->
@@ -1480,8 +1495,17 @@ val animator = viewer.animator
         // Cinematic third-person follow camera. Keep the established close-up
         // while Ara speaks; during activities use the full-body wide shot and
         // smoothly track her moving root, with a subtle elevated trailing view.
-        val wantsCloseCamera = currentActivity.startsWith("speaking", ignoreCase = true) ||
+        val isSpeakingNow = currentActivity.startsWith("speaking", ignoreCase = true) ||
          MainActivity.audioState == "output"
+        if (isSpeakingNow && !wasSpeaking) speechStartNanos = frameTimeNanos
+        if (!isSpeakingNow) speechStartNanos = 0L
+        wasSpeaking = isSpeakingNow
+        // Every 8.5 seconds of speech, briefly push into a face-and-shoulders portrait.
+        val speechElapsedSeconds = if (speechStartNanos == 0L) 0.0
+         else (frameTimeNanos - speechStartNanos) / 1_000_000_000.0
+        val callClosePhase = speechElapsedSeconds % 8.5
+        val wantsCallClose = isSpeakingNow && callClosePhase < 1.8
+        val wantsCloseCamera = isSpeakingNow
         // Hard-lock the camera's world translation to the avatar root every frame.
         // The avatar itself already moves with eased interpolation, so a second
         // camera lag causes her to drift out of frame and then appear again.
@@ -1493,7 +1517,7 @@ val animator = viewer.animator
         cameraFollowX = 0f
         cameraFollowY = 0f
         cameraFollowZ = 0f
-        if (wantsCloseCamera != lastCameraClose) {
+        if (wantsCloseCamera != lastCameraClose || wantsCallClose != lastCameraCallClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
          // Remove the current follow offset before starting a new framing transition.
@@ -1507,11 +1531,20 @@ val animator = viewer.animator
           currentEye[1].toDouble() + currentForward[1].toDouble() - cameraFollowY,
           currentEye[2].toDouble() + currentForward[2].toDouble() - cameraFollowZ
          )
-         cameraToEye = if (wantsCloseCamera) closeEye.copyOf() else wideEye.copyOf()
-         cameraToCenter = if (wantsCloseCamera) closeCenter.copyOf() else wideCenter.copyOf()
+         cameraToEye = when {
+          wantsCallClose -> callCloseEye.copyOf()
+          wantsCloseCamera -> closeEye.copyOf()
+          else -> wideEye.copyOf()
+         }
+         cameraToCenter = when {
+          wantsCallClose -> callCloseCenter.copyOf()
+          wantsCloseCamera -> closeCenter.copyOf()
+          else -> wideCenter.copyOf()
+         }
          cameraTransitionStartNanos = frameTimeNanos
          cameraTransitionActive = true
          lastCameraClose = wantsCloseCamera
+         lastCameraCallClose = wantsCallClose
         }
         var frameEye = if (cameraTransitionActive) {
          val linear = ((frameTimeNanos - cameraTransitionStartNanos) / 850_000_000.0).toFloat().coerceIn(0f, 1f)
@@ -1521,8 +1554,16 @@ val animator = viewer.animator
          if (linear >= 1f) cameraTransitionActive = false
          Pair(eye, center)
         } else Pair(
-         if (lastCameraClose) closeEye.copyOf() else wideEye.copyOf(),
-         if (lastCameraClose) closeCenter.copyOf() else wideCenter.copyOf()
+         when {
+          lastCameraCallClose -> callCloseEye.copyOf()
+          lastCameraClose -> closeEye.copyOf()
+          else -> wideEye.copyOf()
+         },
+         when {
+          lastCameraCallClose -> callCloseCenter.copyOf()
+          lastCameraClose -> closeCenter.copyOf()
+          else -> wideCenter.copyOf()
+         }
         )
         val eye = frameEye.first
         val center = frameEye.second
