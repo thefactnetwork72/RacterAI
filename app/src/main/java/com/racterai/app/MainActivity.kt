@@ -1134,104 +1134,44 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       Log.e("RacterAI", "Ara model load failed", error)
      }
 
-     // Add a real, furnished apartment to the same Filament scene as Oracle.
-     // The CC0 model is cached after the first download, so subsequent launches work offline.
+     // Video Mode intentionally skips the 3D home/apartment world.
+     // Keep only the lightweight beach environment; Ara's character model and
+     // conversation-driven animations continue to render normally.
      environmentJob = environmentScope.launch {
       try {
-       val worldBytes = downloadHomeWorldModel(ctx)
-       if (!surface.isAttachedToWindow) return@launch
        val provider = UbershaderProvider(viewer.engine)
        val loader = AssetLoader(viewer.engine, provider, EntityManager.get())
        val resources = ResourceLoader(viewer.engine)
-       val worldAsset = loader.createAsset(worldBytes)
-        ?: throw IllegalStateException("Filament could not parse the home world GLB")
-       resources.loadResources(worldAsset)
-       worldAsset.releaseSourceData()
 
-       // Centre the apartment around Ara's actual spawn point. The previous
-       // -4m Z offset placed most of the room behind the avatar/camera frustum,
-       // making the app look like a blank white studio even when the GLB loaded.
-       // Match the apartment floor to the normalized avatar's feet (y = -0.5).
-       val bounds = worldAsset.boundingBox
-       val center = bounds.center
-       val halfExtent = bounds.halfExtent
-       val floorY = center[1] - halfExtent[1]
-       val worldScale = 0.72f
-       val worldFloorY = -0.5f
-       val worldTransform = floatArrayOf(
-        worldScale, 0f, 0f, 0f,
-        0f, worldScale, 0f, 0f,
-        0f, 0f, worldScale, 0f,
-        -center[0] * worldScale,
-        worldFloorY - floorY * worldScale,
-        -center[2] * worldScale,
-        1f
+       val beachBytes = downloadBeachWorldModel(ctx)
+       if (!surface.isAttachedToWindow) return@launch
+       val beachAsset = loader.createAsset(beachBytes)
+        ?: throw IllegalStateException("Filament could not parse the beach world GLB")
+       resources.loadResources(beachAsset)
+       beachAsset.releaseSourceData()
+       val beachBounds = beachAsset.boundingBox
+       val beachCenter = beachBounds.center
+       val beachHalf = beachBounds.halfExtent
+       // Fit the beach to a compact game-world area around Ara.
+       val beachWidth = (beachHalf[0] * 2f).coerceAtLeast(0.001f)
+       val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
+       val beachMaxSpan = maxOf(beachWidth, beachDepth)
+       val beachScale = (12.0f / beachMaxSpan).coerceIn(0.01f, 0.72f)
+       val beachFloor = -0.5f
+       val beachTransform = floatArrayOf(
+        beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
+        -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
+        -2.4f - beachCenter[2] * beachScale, 1f
        )
-       Log.i("RacterAI", "Home world bounds center=" + center.contentToString() + " halfExtent=" + halfExtent.contentToString() + " scale=" + worldScale)
-       val transformManager = viewer.engine.transformManager
-       val homeRootInstance = transformManager.getInstance(worldAsset.root)
-       transformManager.setTransform(homeRootInstance, worldTransform)
-       environmentMotionRoots.add(homeRootInstance to worldTransform.copyOf())
-       viewer.scene.addEntities(worldAsset.entities)
-       environmentAssets.add(worldAsset)
-        val propTerms = listOf(
-         "cup" to "making_tea", "mug" to "making_tea", "kettle" to "making_tea",
-         "plate" to "serving", "tray" to "serving", "bowl" to "cooking",
-         "pan" to "cooking", "pot" to "cooking", "dish" to "washing_dishes",
-         "sponge" to "washing_dishes", "broom" to "cleaning", "cloth" to "cleaning",
-         "laundry" to "laundry", "basket" to "laundry", "plant" to "gardening",
-         "watering" to "gardening", "book" to "reading"
-        )
-        worldAsset.entities.forEach { entity ->
-         val nodeName = worldAsset.getName(entity)?.lowercase(Locale.ROOT).orEmpty()
-         val match = propTerms.firstOrNull { (term, _) -> nodeName.contains(term) }
-         if (match != null) {
-          val instance = transformManager.getInstance(entity)
-          if (instance != 0) homePropMotions.add(HomePropMotion(
-           nodeName, entity, transformManager.getParent(instance), transformManager.getTransform(instance, FloatArray(16)), match.second
-          ))
-         }
-        }
-        Log.i("RacterAI", "Home interaction props discovered: ${homePropMotions.map { it.name }}")
-
-       // Download and import a CC0 beach GLB into the same Filament scene.
-       // It is scaled to a walkable game-world size and placed beside the home world.
-       try {
-        val beachBytes = downloadBeachWorldModel(ctx)
-        if (!surface.isAttachedToWindow) return@launch
-        val beachAsset = loader.createAsset(beachBytes)
-         ?: throw IllegalStateException("Filament could not parse the beach world GLB")
-        resources.loadResources(beachAsset)
-        beachAsset.releaseSourceData()
-        val beachBounds = beachAsset.boundingBox
-        val beachCenter = beachBounds.center
-        val beachHalf = beachBounds.halfExtent
-        // The source beach asset is authored at a much larger scale than Ara's
-        // normalized 1-unit-tall avatar. Fit its horizontal footprint to a
-        // compact 12-unit game-world area and never upscale beyond the apartment.
-        val beachWidth = (beachHalf[0] * 2f).coerceAtLeast(0.001f)
-        val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
-        val beachMaxSpan = maxOf(beachWidth, beachDepth)
-        val beachScale = (12.0f / beachMaxSpan).coerceIn(0.01f, 0.72f)
-        val beachFloor = -0.5f
-        val beachTransform = floatArrayOf(
-         beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
-         -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
-         -2.4f - beachCenter[2] * beachScale, 1f
-        )
-        val beachRootInstance = transformManager.getInstance(beachAsset.root)
-        transformManager.setTransform(beachRootInstance, beachTransform)
-        environmentMotionRoots.add(beachRootInstance to beachTransform.copyOf())
-        viewer.scene.addEntities(beachAsset.entities)
-        environmentAssets.add(beachAsset)
-        Log.i("RacterAI", "CC0 beach GLB imported: ${beachBytes.remaining()} bytes; bounds=" + beachBounds.halfExtent.contentToString())
-       } catch (beachError: Throwable) {
-        Log.e("RacterAI", "Beach world import failed; home world remains available", beachError)
-       }
+       val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
+       viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
+       environmentMotionRoots.add(beachRootInstance to beachTransform.copyOf())
+       viewer.scene.addEntities(beachAsset.entities)
+       environmentAssets.add(beachAsset)
        environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, environmentAssets.toList(), viewer.scene)
-       Log.i("RacterAI", "Home and beach worlds loaded into Filament scene")
+       Log.i("RacterAI", "Video Mode beach world loaded; 3D home world skipped")
       } catch (worldError: Throwable) {
-       Log.e("RacterAI", "Oracle home world loading failed", worldError)
+       Log.e("RacterAI", "Video Mode beach world loading failed", worldError)
       }
      }
 
