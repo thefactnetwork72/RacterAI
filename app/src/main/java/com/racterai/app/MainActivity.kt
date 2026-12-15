@@ -1389,7 +1389,6 @@ val animator = viewer.animator
           // When the character GLB includes separate reach/use/place clips, play
           // them as a small task sequence. Missing clips gracefully fall back to
           // the best available activity animation instead of breaking playback.
-          val phase = (activityElapsed / 2.8f).toInt() % 3
           val taskPhaseKeywords = when (actionKey) {
            "cooking" -> listOf(
             listOf("reach", "grab", "pick", "take"),
@@ -1421,8 +1420,44 @@ val animator = viewer.animator
             listOf("water", "plant", "garden", "pour"),
             listOf("place", "put", "finish")
            )
+           // Cycle through actual Ara GLB clips so playful actions feel conversational,
+           // rather than replaying one gesture for the entire activity.
+           "teasing" -> listOf(
+            listOf("talk with gestures"),
+            listOf("laugh hard", "laugh"),
+            listOf("wave"),
+            listOf("point"),
+            listOf("thumbs up"),
+            listOf("bow")
+           )
+           "playful" -> listOf(
+            listOf("dance (party bounce)", "dance (groove)"),
+            listOf("laugh hard", "laugh"),
+            listOf("wave"),
+            listOf("point"),
+            listOf("thumbs up"),
+            listOf("talk with gestures")
+           )
+           "winking" -> listOf(
+            listOf("talk with gestures"),
+            listOf("wave"),
+            listOf("laugh"),
+            listOf("bow")
+           )
+           "hair_flip" -> listOf(
+            listOf("turn left 45"),
+            listOf("talk with gestures"),
+            listOf("turn right 45")
+           )
+           "dancing" -> listOf(
+            listOf("dance (groove)"),
+            listOf("dance (party bounce)")
+           )
            else -> emptyList()
           }
+          val phase = if (taskPhaseKeywords.isNotEmpty()) {
+           (activityElapsed / 2.8f).toInt() % taskPhaseKeywords.size
+          } else 0
           fun findClip(terms: List<String>): Int = (0 until animator.animationCount).firstOrNull { index ->
            val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
            terms.any { name.contains(it) }
