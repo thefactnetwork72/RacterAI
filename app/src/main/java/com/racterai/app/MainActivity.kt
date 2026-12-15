@@ -302,6 +302,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var speakerOn by remember { mutableStateOf(true) }
  var input by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
+ var imageGenerating by remember { mutableStateOf(false) }
  var avatarActivity by remember { mutableStateOf("idle") }
  var conversationActivity by remember { mutableStateOf("idle") }
  var chat by remember { mutableStateOf(listOf<Pair<String, String>>("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?")) }
@@ -357,21 +358,27 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     MainActivity.currentExpression = behavior.expression
    }
 
-   // When image generation is enabled, attach a contextual image to every AI reply.
-   // The generated prompt is used internally and is never added to the visible chat.
+   busy = false
+   // Run image rendering independently; it must not lock the chat or live microphone loop.
    val wantsImage = imageGenerationEnabled || Regex("(generate|create|draw|make|banao|बनाओ|बना दो|तस्वीर|चित्र)\\s*(an?\\s+)?(image|picture|photo|illustration|tasveer|chitra|तस्वीर|चित्र)?|(?:image|picture|photo|tasveer|तस्वीर|चित्र)\\s*(banao|बनाओ|बना दो)", RegexOption.IGNORE_CASE).containsMatchIn(message)
    if (wantsImage) {
-    val transcript = (history + ("Ara" to answer)).takeLast(10).joinToString("\n") { it.first + ": " + it.second }
-    val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
-    val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
-    if (imagePath != null) {
-     chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
-    } else {
-     val error = if (apiKey.isBlank()) "Image ke liye Settings mein Cohere API key add karo." else "Image generate nahi ho payi. Internet check karke dobara try karo."
-     chat = chat + ("Ara" to error)
+    val transcript = (history + ("Ara" to answer)).takeLast(10).joinToString("\\n") { it.first + ": " + it.second }
+    scope.launch {
+     imageGenerating = true
+     try {
+      val hiddenPrompt = createImagePrompt(apiKey, imageInstruction, transcript)
+      val imagePath = hiddenPrompt?.let { generatePollinationsImage(it, context.cacheDir) }
+      if (imagePath != null) {
+       chat = chat + ("Ara" to "IMAGE_FILE:" + imagePath)
+      } else {
+       val error = if (apiKey.isBlank()) "Image ke liye Settings mein Cohere API key add karo." else "Image generate nahi ho payi. Internet check karke dobara try karo."
+       chat = chat + ("Ara" to error)
+      }
+     } finally {
+      imageGenerating = false
+     }
     }
    }
-   busy = false
    // Do not estimate speech duration here. TTS onDone returns audioState
    // to idle; the live-session loop then resumes listening automatically.
   }
@@ -454,7 +461,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       }
       Column(Modifier.weight(1f)) {
        Text("Ara", color = primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-       Text(if (busy) "Thinking…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = secondaryText, fontSize = 11.sp)
+       Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = secondaryText, fontSize = 11.sp)
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
@@ -492,7 +499,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text(name.ifBlank { "You" }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (micAudioState == "output") "Voice mode • Speaking…" else "Voice mode • Listening…" } else "Chat mode", color = secondaryText, fontSize = 11.sp)
+        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (imageGenerating) "Voice mode • Generating image…" else if (micAudioState == "output") "Voice mode • Speaking…" else "Voice mode • Listening…" } else if (imageGenerating) "Chat mode • Generating image…" else "Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = {
