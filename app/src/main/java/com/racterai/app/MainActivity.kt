@@ -305,7 +305,17 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var imageGenerating by remember { mutableStateOf(false) }
  var avatarActivity by remember { mutableStateOf("idle") }
  var conversationActivity by remember { mutableStateOf("idle") }
- var chat by remember { mutableStateOf(listOf<Pair<String, String>>("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?")) }
+ var chat by remember {
+  mutableStateOf(runCatching {
+   val saved = JSONArray(prefs.getString("chat_history", "[]") ?: "[]")
+   (0 until saved.length()).mapNotNull { index ->
+    val item = saved.optJSONObject(index) ?: return@mapNotNull null
+    val speaker = item.optString("speaker")
+    val message = item.optString("message")
+    if (speaker.isBlank() || message.isBlank()) null else speaker to message
+   }.takeLast(300).ifEmpty { listOf("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?") }
+  }.getOrElse { listOf("Ara" to "Hi! Main Ara hoon. Aaj tumhara din kaisa raha?") })
+ }
  val scope = rememberCoroutineScope()
  val listState = rememberLazyListState()
  val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -321,6 +331,13 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    MainActivity.audioState = "error"
    Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
   }
+ }
+ LaunchedEffect(chat) {
+  val saved = JSONArray()
+  chat.takeLast(300).forEach { (speaker, message) ->
+   saved.put(JSONObject().put("speaker", speaker).put("message", message))
+  }
+  prefs.edit().putString("chat_history", saved.toString()).apply()
  }
  LaunchedEffect(chat.size) {
   if (chat.isNotEmpty()) listState.animateScrollToItem(chat.lastIndex)
