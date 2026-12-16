@@ -1159,9 +1159,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
      // return to the same wide shot the app already used.
-     // Ara is intentionally scaled to 20 ft (6.096 m) after unit-cube normalization.
-     // Keep camera framing, ground alignment and world-travel distances in the same scale.
-     val avatarWorldScale = 6.096f
+     // Ara uses a 0.50f uniform scale after unit-cube normalization.
+     // Camera framing, ground alignment and world travel use the same scale.
+     val avatarWorldScale = 0.50f
      val camera = viewer.camera
      val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
      val wideForward = camera.getForwardVector(null).map { it.toDouble() }.toDoubleArray()
@@ -1276,12 +1276,12 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        callCloseCenter[1] = 0.36 * avatarWorldScale
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       Log.i("RacterAI", "Camera presets calibrated for 20 ft Ara: default half-leg-to-head=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
+       Log.i("RacterAI", "Camera presets calibrated for Ara scale=$avatarWorldScale: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
        val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
-       // Scale the normalized one-unit avatar uniformly to 20 ft (6.096 world metres).
+       // Apply the requested 0.50f uniform scale to the normalized avatar.
        // Scale the root basis only; keep its translation intact for ground alignment.
        for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
         avatarBaseTransform[index] *= avatarWorldScale
@@ -1336,10 +1336,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
        val beachMaxSpan = maxOf(beachWidth, beachDepth)
        val beachScale = (42.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
+       // Keep the beach's vertical scale explicitly at 1.0f while retaining
+       // the 42-unit horizontal world footprint.
+       val beachHeightScale = 1.0f
+       val beachVerticalScale = beachScale * beachHeightScale
        val beachFloor = -0.5f
        val beachTransform = floatArrayOf(
-        beachScale,0f,0f,0f, 0f,beachScale,0f,0f, 0f,0f,beachScale,0f,
-        -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
+        beachScale,0f,0f,0f, 0f,beachVerticalScale,0f,0f, 0f,0f,beachScale,0f,
+        -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
 
@@ -1349,7 +1353,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // The beach root maps its lower bound to beachFloor, so use only a small,
        // bounded fraction of the vertical extent as a surface allowance.
        val desiredFootClearance = 0.01f
-       val beachSurfaceOffset = (beachHalf[1] * beachScale * 0.08f).coerceIn(0f, 0.12f)
+       val beachSurfaceOffset = (beachHalf[1] * beachVerticalScale * 0.08f).coerceIn(0f, 0.12f)
        val beachSurfaceY = beachFloor + beachSurfaceOffset
        homeAvatarMotion?.let { motion ->
         val alignedAvatarTransform = motion.baseTransform.copyOf()
@@ -1367,7 +1371,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         }
         Log.i("RacterAI", "Aligned Ara with beach surface: surfaceY=$beachSurfaceY, liftY=$liftY, footClearance=$desiredFootClearance")
        } ?: Log.w("RacterAI", "Beach loaded before avatar; surface alignment deferred")
-       Log.i("RacterAI", "Beach world bounds: ${beachWidth}m x ${beachDepth}m, scale=$beachScale, target span=42m")
+       Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
        viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
        environmentMotionRoots.add(beachRootInstance to beachTransform.copyOf())
