@@ -878,7 +878,7 @@ private fun homeActivityOffset(activity: String): FloatArray {
   "cleaning" -> floatArrayOf(1.25f, 0f, 0.45f)
   "laundry" -> floatArrayOf(-1.15f, 0f, 1.05f)
   "gardening" -> floatArrayOf(-3.0f, 0f, 0.15f)
-  "beach_walk" -> floatArrayOf(0f, 0f, -8f)
+  "beach_walk" -> floatArrayOf(0f, 0f, -3f)
   "beach_relaxing" -> floatArrayOf(9f, 0f, -7f)
   "beach_volleyball" -> floatArrayOf(-9f, 0f, -6f)
   "beach_picnic" -> floatArrayOf(7f, 0f, -12f)
@@ -1209,17 +1209,18 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var homeMotionCurrent = floatArrayOf(0f, 0f, 0f)
      var homeMotionStartNanos = 0L
      var homeMotionActive = false
-     // A continuous multi-waypoint route makes beach_walk feel like exploration,
-     // with the scenery moving around Ara instead of a short one-off step.
+     // A compact, continuous promenade loop keeps Ara on the visible beach
+     // while the scenery scrolls smoothly around her like a third-person game.
+     // Shorter waypoints avoid racing across the 42 m world in a few seconds.
      val beachWalkRoute = listOf(
-      floatArrayOf(0f, 0f, -8f),
-      floatArrayOf(-6f, 0f, -10f),
-      floatArrayOf(-10f, 0f, -5f),
+      floatArrayOf(0f, 0f, -3f),
+      floatArrayOf(-2.5f, 0f, -5f),
+      floatArrayOf(-5f, 0f, -3f),
       floatArrayOf(-4f, 0f, 0f),
-      floatArrayOf(5f, 0f, -4f),
-      floatArrayOf(10f, 0f, -10f),
-      floatArrayOf(4f, 0f, -15f),
-      floatArrayOf(-5f, 0f, -14f)
+      floatArrayOf(-1f, 0f, 2f),
+      floatArrayOf(2.5f, 0f, 0f),
+      floatArrayOf(4f, 0f, -3f),
+      floatArrayOf(2f, 0f, -5f)
      )
      var beachWalkWaypointIndex = 0
      val homePropMotions = mutableListOf<HomePropMotion>()
@@ -1385,7 +1386,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          homeMotionActive = true
         }
         if (homeMotionActive) {
-         val segmentSeconds = if (destinationKey == "beach_walk") 3.6 else 2.2
+         // Slow, even travel keeps the walk cycle and world parallax in sync.
+         val segmentSeconds = if (destinationKey == "beach_walk") 5.2 else 2.8
          val travel = ((frameTimeNanos - homeMotionStartNanos) / (segmentSeconds * 1_000_000_000.0)).toFloat().coerceIn(0f, 1f)
          val easedTravel = travel * travel * (3f - 2f * travel)
          homeMotionCurrent = FloatArray(3) { axis ->
