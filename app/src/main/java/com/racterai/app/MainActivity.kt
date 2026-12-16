@@ -1161,7 +1161,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // return to the same wide shot the app already used.
      // Ara uses a 0.50f uniform scale after unit-cube normalization.
      // Camera framing, ground alignment and world travel use the same scale.
-     val avatarWorldScale = 0.50f
+     val avatarWorldScale = 1.0f
      val camera = viewer.camera
      val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
      val wideForward = camera.getForwardVector(null).map { it.toDouble() }.toDoubleArray()
@@ -1338,7 +1338,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachScale = (42.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
        // Keep the beach's vertical scale explicitly at 1.0f while retaining
        // the 42-unit horizontal world footprint.
-       val beachHeightScale = 1.0f
+       val beachHeightScale = 0.10f
        val beachVerticalScale = beachScale * beachHeightScale
        val beachFloor = -0.5f
        val beachTransform = floatArrayOf(
