@@ -1336,12 +1336,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         -2.4f - beachCenter[2] * beachScale, 1f
        )
 
-       // The old alignment used the GLB's lowest point as the walkable sand
-       // surface. Beach assets can contain geometry below the shoreline, which
-       // caused Ara to appear buried. Align her normalized feet to the beach
-       // bounds' vertical mid-plane, keeping the sand slightly below Ara's feet.
-       val beachSurfaceY = beachFloor + beachHalf[1] * beachScale
+       // Do not use the beach GLB's vertical midpoint as the ground plane:
+       // cliffs, water volumes or decorative geometry can make that midpoint
+       // several metres above the playable area and move Ara out of view.
+       // The beach root maps its lower bound to beachFloor, so use only a small,
+       // bounded fraction of the vertical extent as a surface allowance.
        val desiredFootClearance = 0.01f
+       val beachSurfaceOffset = (beachHalf[1] * beachScale * 0.08f).coerceIn(0f, 0.12f)
+       val beachSurfaceY = beachFloor + beachSurfaceOffset
        homeAvatarMotion?.let { motion ->
         val alignedAvatarTransform = motion.baseTransform.copyOf()
         val normalizedAvatarFootY = -0.5f
