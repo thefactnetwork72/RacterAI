@@ -1159,6 +1159,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
      // return to the same wide shot the app already used.
+     // Ara is intentionally scaled to 20 ft (6.096 m) after unit-cube normalization.
+     // Keep camera framing, ground alignment and world-travel distances in the same scale.
+     val avatarWorldScale = 6.096f
      val camera = viewer.camera
      val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
      val wideForward = camera.getForwardVector(null).map { it.toDouble() }.toDoubleArray()
@@ -1177,16 +1180,16 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       wideEye[2] + wideForward[2]
      )
      // These targets are recalibrated after transformToUnitCube() normalizes Ara.
-     val closeCenter = doubleArrayOf(0.0, 0.30, 0.0)
-     val closeDistance = 0.75
+     val closeCenter = doubleArrayOf(0.0, 0.30 * avatarWorldScale, 0.0)
+     val closeDistance = 0.75 * avatarWorldScale
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
       closeCenter[2] - wideForward[2] * closeDistance
      )
      // Periodically move into a true video-call portrait while she is speaking.
-     val callCloseCenter = doubleArrayOf(0.0, 0.36, 0.0)
-     val callCloseDistance = 0.70
+     val callCloseCenter = doubleArrayOf(0.0, 0.36 * avatarWorldScale, 0.0)
+     val callCloseDistance = 0.70 * avatarWorldScale
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
@@ -1259,28 +1262,32 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // At this height, the wide lens distance frames half-legs through head,
        // while the closer distance crops naturally to shoulders and face.
        wideCenter[0] = 0.0
-       wideCenter[1] = 0.36
+       wideCenter[1] = 0.36 * avatarWorldScale
        wideCenter[2] = 0.0
-       val wideDistance = 1.65
+       val wideDistance = 1.65 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
-       closeCenter[1] = 0.36
+       closeCenter[1] = 0.36 * avatarWorldScale
        closeCenter[2] = 0.0
        for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
        // Extra-close: video-call portrait, with face and shoulder line visible.
        callCloseCenter[0] = 0.0
-       callCloseCenter[1] = 0.36
+       callCloseCenter[1] = 0.36 * avatarWorldScale
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       Log.i("RacterAI", "Camera presets calibrated to normalized Ara model: default half-leg-to-head=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
+       Log.i("RacterAI", "Camera presets calibrated for 20 ft Ara: default half-leg-to-head=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
        val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
-       // transformToUnitCube centers Ara at the origin, leaving her feet close to
-       // the beach GLB's minimum-Y plane. Lift her slightly above the sand surface.
-       avatarBaseTransform[13] += 0.12f
+       // Scale the normalized one-unit avatar uniformly to 20 ft (6.096 world metres).
+       // Scale the root basis only; keep its translation intact for ground alignment.
+       for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
+        avatarBaseTransform[index] *= avatarWorldScale
+       }
+       // transformToUnitCube centers Ara at the origin; preserve a small scaled lift.
+       avatarBaseTransform[13] += 0.12f * avatarWorldScale
        viewer.engine.transformManager.setTransform(avatarRootInstance, avatarBaseTransform)
        homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
 
@@ -1346,7 +1353,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachSurfaceY = beachFloor + beachSurfaceOffset
        homeAvatarMotion?.let { motion ->
         val alignedAvatarTransform = motion.baseTransform.copyOf()
-        val normalizedAvatarFootY = -0.5f
+        val normalizedAvatarFootY = -0.5f * avatarWorldScale
         val currentFootY = alignedAvatarTransform[13] + normalizedAvatarFootY
         val targetFootY = beachSurfaceY + desiredFootClearance
         val liftY = targetFootY - currentFootY
@@ -1418,9 +1425,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          viewer.engine.transformManager.setTransform(motion.rootInstance, motion.baseTransform)
          environmentMotionRoots.forEach { (worldRoot, baseWorldTransform) ->
           val worldTransform = baseWorldTransform.copyOf()
-          worldTransform[12] -= homeMotionCurrent[0]
-          worldTransform[13] -= homeMotionCurrent[1]
-          worldTransform[14] -= homeMotionCurrent[2]
+          worldTransform[12] -= homeMotionCurrent[0] * avatarWorldScale
+          worldTransform[13] -= homeMotionCurrent[1] * avatarWorldScale
+          worldTransform[14] -= homeMotionCurrent[2] * avatarWorldScale
           viewer.engine.transformManager.setTransform(worldRoot, worldTransform)
          }
          }
