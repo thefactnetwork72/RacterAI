@@ -1385,9 +1385,16 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          homeMotionStartNanos = frameTimeNanos
          homeMotionActive = true
         }
+        val motionDeltaX = homeMotionTo[0] - homeMotionFrom[0]
+        val motionDeltaY = homeMotionTo[1] - homeMotionFrom[1]
+        val motionDeltaZ = homeMotionTo[2] - homeMotionFrom[2]
+        val motionDistance = kotlin.math.sqrt(
+         motionDeltaX * motionDeltaX + motionDeltaY * motionDeltaY + motionDeltaZ * motionDeltaZ
+        )
         if (homeMotionActive) {
-         // Slow, even travel keeps the walk cycle and world parallax in sync.
-         val segmentSeconds = if (destinationKey == "beach_walk") 5.2 else 2.8
+         // Keep a steady walking pace for longer activity changes.
+         val segmentSeconds = if (destinationKey == "beach_walk") 5.2
+          else (motionDistance / 1.35f).coerceIn(1.8f, 7.5f).toDouble()
          val travel = ((frameTimeNanos - homeMotionStartNanos) / (segmentSeconds * 1_000_000_000.0)).toFloat().coerceIn(0f, 1f)
          val easedTravel = travel * travel * (3f - 2f * travel)
          homeMotionCurrent = FloatArray(3) { axis ->
@@ -1408,7 +1415,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          }
          if (travel >= 1f) homeMotionActive = false
         }
-        val isWalkingToActivity = homeMotionActive && destinationKey != "idle"
+        val isWalkingToActivity = homeMotionActive && motionDistance > 0.08f
 
          val propTransformManager = viewer.engine.transformManager
          homePropMotions.forEach { prop ->
