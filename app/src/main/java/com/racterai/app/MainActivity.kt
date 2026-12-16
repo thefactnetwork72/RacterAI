@@ -1246,11 +1246,12 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // Calibrate all camera presets only AFTER the avatar has been normalized.
        // ModelViewer's pre-load camera is not a reliable full-body framing and
        // the normalized Ara model spans roughly one world unit in height.
-       // Wide: full body with breathing room for walking and beach activities.
+       // Default medium framing: show Ara from mid-thigh/half-legs to the head,
+       // keeping her face and upper-body gestures clear without an overly distant shot.
        wideCenter[0] = 0.0
-       wideCenter[1] = 0.0
+       wideCenter[1] = 0.12
        wideCenter[2] = 0.0
-       val wideDistance = 2.4
+       val wideDistance = 1.65
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation: face plus shoulders/upper torso, never an empty-sky crop.
        closeCenter[0] = 0.0
@@ -1262,7 +1263,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        callCloseCenter[1] = 0.36
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       Log.i("RacterAI", "Camera presets calibrated to normalized Ara model: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
+       Log.i("RacterAI", "Camera presets calibrated to normalized Ara model: default half-leg-to-head=$wideDistance, close=$closeDistance, extra=$callCloseDistance")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
