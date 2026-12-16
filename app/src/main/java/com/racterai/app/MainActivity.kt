@@ -1324,6 +1324,29 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
+
+       // The old alignment used the GLB's lowest point as the walkable sand
+       // surface. Beach assets can contain geometry below the shoreline, which
+       // caused Ara to appear buried. Align her normalized feet to the beach
+       // bounds' vertical mid-plane, with a small visible clearance.
+       val beachSurfaceY = beachFloor + beachHalf[1] * beachScale
+       val desiredFootClearance = 0.06f
+       homeAvatarMotion?.let { motion ->
+        val alignedAvatarTransform = motion.baseTransform.copyOf()
+        val normalizedAvatarFootY = -0.5f
+        val currentFootY = alignedAvatarTransform[13] + normalizedAvatarFootY
+        val targetFootY = beachSurfaceY + desiredFootClearance
+        val liftY = targetFootY - currentFootY
+        alignedAvatarTransform[13] += liftY
+        viewer.engine.transformManager.setTransform(motion.rootInstance, alignedAvatarTransform)
+        homeAvatarMotion = HomeAvatarMotion(motion.rootInstance, alignedAvatarTransform)
+        // Move every camera preset and any active transition by the same amount.
+        listOf(wideEye, wideCenter, closeEye, closeCenter, callCloseEye, callCloseCenter,
+         cameraFromEye, cameraFromCenter, cameraToEye, cameraToCenter).forEach { vector ->
+         vector[1] += liftY.toDouble()
+        }
+        Log.i("RacterAI", "Aligned Ara above beach surface: surfaceY=$beachSurfaceY, liftY=$liftY, clearance=$desiredFootClearance")
+       } ?: Log.w("RacterAI", "Beach loaded before avatar; surface alignment deferred")
        Log.i("RacterAI", "Beach world bounds: ${beachWidth}m x ${beachDepth}m, scale=$beachScale, target span=42m")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
        viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
