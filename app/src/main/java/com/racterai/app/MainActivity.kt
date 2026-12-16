@@ -1341,7 +1341,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // caused Ara to appear buried. Align her normalized feet to the beach
        // bounds' vertical mid-plane, keeping the sand slightly below Ara's feet.
        val beachSurfaceY = beachFloor + beachHalf[1] * beachScale
-       val desiredFootClearance = 0.025f
+       val desiredFootClearance = 0.01f
        homeAvatarMotion?.let { motion ->
         val alignedAvatarTransform = motion.baseTransform.copyOf()
         val normalizedAvatarFootY = -0.5f
