@@ -1162,7 +1162,15 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val camera = viewer.camera
      val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
      val wideForward = camera.getForwardVector(null).map { it.toDouble() }.toDoubleArray()
-     val cameraUp = camera.getUpVector(null).map { it.toDouble() }.toDoubleArray()
+     // Keep the lens level with Ara's eyes instead of inheriting ModelViewer's
+     // default downward-looking angle. All presets share this horizontal view axis.
+     val horizontalForwardLength = kotlin.math.sqrt(
+      wideForward[0] * wideForward[0] + wideForward[2] * wideForward[2]
+     ).coerceAtLeast(0.0001)
+     wideForward[0] /= horizontalForwardLength
+     wideForward[1] = 0.0
+     wideForward[2] /= horizontalForwardLength
+     val cameraUp = doubleArrayOf(0.0, 1.0, 0.0)
      val wideCenter = doubleArrayOf(
       wideEye[0] + wideForward[0],
       wideEye[1] + wideForward[1],
@@ -1247,16 +1255,17 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // Calibrate all camera presets only AFTER the avatar has been normalized.
        // ModelViewer's pre-load camera is not a reliable full-body framing and
        // the normalized Ara model spans roughly one world unit in height.
-       // Default medium framing: show Ara from mid-thigh/half-legs to the head,
-       // keeping her face and upper-body gestures clear without an overly distant shot.
+       // Both wide and close shots use a level camera at Ara's eye height.
+       // At this height, the wide lens distance frames half-legs through head,
+       // while the closer distance crops naturally to shoulders and face.
        wideCenter[0] = 0.0
-       wideCenter[1] = 0.12
+       wideCenter[1] = 0.36
        wideCenter[2] = 0.0
        val wideDistance = 1.65
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
-       // Conversation: face plus shoulders/upper torso, never an empty-sky crop.
+       // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
-       closeCenter[1] = 0.30
+       closeCenter[1] = 0.36
        closeCenter[2] = 0.0
        for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
        // Extra-close: video-call portrait, with face and shoulder line visible.
