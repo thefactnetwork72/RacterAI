@@ -1064,6 +1064,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    modifier = Modifier.fillMaxSize(),
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
+    // Remove any beach-world GLB cached by older app versions.
+    File(ctx.cacheDir, "racterai-low-poly-beach-scene.glb").delete()
+    File(ctx.cacheDir, "racterai-low-poly-beach-scene.glb.part").delete()
     var createdViewer: ModelViewer? = null
     var homeAvatarMotion: HomeAvatarMotion? = null
     surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
