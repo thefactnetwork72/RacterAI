@@ -1398,7 +1398,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        if (!surface.isAttachedToWindow) return
        try {
         val activityKey = currentActivity.lowercase(Locale.ROOT)
-        val actionKey = activityKey.substringAfter("speaking_", "speaking")
+        val actionKey = activityKey.substringAfter("speaking_", activityKey)
         val destinationKey = if (isHomeActivity(actionKey)) actionKey else "idle"
         if (destinationKey != lastHomeDestination) {
          lastHomeDestination = destinationKey
