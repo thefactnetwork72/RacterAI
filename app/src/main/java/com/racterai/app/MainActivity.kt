@@ -1355,12 +1355,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachVerticalScale = beachScale * beachHeightScale
        // Keep Ara's normalized foot plane fixed at its existing world Y:
        // transformToUnitCube places her root at +0.12 and her feet at -0.38.
-       // Anchor the beach GLB's lower bound to that same plane instead of
-       // moving Ara/camera when the environment finishes loading.
+       // The screenshot showed the visible sand surface intersecting Ara around
+       // waist height even though the GLB lower bound was aligned to her feet.
+       // Lower the beach world by 0.50 units so its visible playable surface
+       // meets Ara's foot level; keep the avatar and camera transforms unchanged.
        val beachFloor = 0.12f * avatarWorldScale - 0.5f * avatarWorldScale
        val beachTransform = floatArrayOf(
         beachScale,0f,0f,0f, 0f,beachVerticalScale,0f,0f, 0f,0f,beachScale,0f,
-        -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
+        -beachCenter[0] * beachScale, beachFloor - 0.50f * avatarWorldScale - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
        Log.i("RacterAI", "Beach anchored to fixed Ara foot plane: floor=$beachFloor")
