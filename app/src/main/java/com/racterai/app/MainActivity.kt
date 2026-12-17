@@ -1220,22 +1220,12 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
       callCloseCenter[2] - wideForward[2] * callCloseDistance
      )
-     // Beach activities use a slightly tighter full-character composition so Ara,
-     // rather than the surrounding scenery, remains the visual subject.
-     val beachFocusCenter = doubleArrayOf(0.0, 0.36 * avatarWorldScale, 0.0)
-     val beachFocusDistance = 1.12 * avatarWorldScale
-     val beachFocusEye = doubleArrayOf(
-      beachFocusCenter[0] - wideForward[0] * beachFocusDistance,
-      beachFocusCenter[1] - wideForward[1] * beachFocusDistance,
-      beachFocusCenter[2] - wideForward[2] * beachFocusDistance
-     )
      var speechStartNanos = 0L
      var wasSpeaking = false
      var cameraTransitionStartNanos = 0L
      var cameraTransitionActive = false
      var lastCameraClose = false
      var lastCameraCallClose = false
-     var lastCameraBeachFocus = false
      var cameraFromEye = wideEye.copyOf()
      var cameraFromCenter = wideCenter.copyOf()
      var cameraToEye = wideEye.copyOf()
@@ -1372,14 +1362,12 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[1] += viewportLookUp
        closeCenter[1] += viewportLookUp
        callCloseCenter[1] += viewportLookUp
-       beachFocusCenter[1] += viewportLookUp
        // Place the camera slightly below its look-at target so it looks upward
        // by 4 degrees, consistently across all camera presets.
        val upwardPitchRadians = Math.toRadians(-4.0)
        wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(upwardPitchRadians)
        closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(upwardPitchRadians)
        callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(upwardPitchRadians)
-       beachFocusEye[1] = beachFocusCenter[1] + beachFocusDistance * kotlin.math.tan(upwardPitchRadians)
        Log.i("RacterAI", "Camera presets calibrated: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance, viewportLookUp=$viewportLookUp, upwardPitch=4deg")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
@@ -1891,11 +1879,9 @@ val animator = viewer.animator
         if (isSpeakingNow && !wasSpeaking) speechStartNanos = frameTimeNanos
         if (!isSpeakingNow) speechStartNanos = 0L
         wasSpeaking = isSpeakingNow
-        // Keep a consistent face-and-shoulders close-up for the full speaking turn.
-        // The existing 850 ms eased camera transition moves in on speech start
-        // and returns to the untouched wide framing when speech ends.
+        // Use identical world-independent camera framing in every 3D environment:
+        // face-and-shoulders close-up while speaking, full-body wide view otherwise.
         val wantsCallClose = isSpeakingNow
-        val wantsBeachFocus = currentActivity.contains("beach", ignoreCase = true)
         val wantsCloseCamera = false
         // Hard-lock the camera's world translation to the avatar root every frame.
         // The avatar itself already moves with eased interpolation, so a second
@@ -1908,8 +1894,7 @@ val animator = viewer.animator
         cameraFollowX = 0f
         cameraFollowY = 0f
         cameraFollowZ = 0f
-        if (wantsCloseCamera != lastCameraClose || wantsCallClose != lastCameraCallClose ||
-            wantsBeachFocus != lastCameraBeachFocus) {
+        if (wantsCloseCamera != lastCameraClose || wantsCallClose != lastCameraCallClose) {
          val currentEye = camera.getPosition(null)
          val currentForward = camera.getForwardVector(null)
          // Remove the current follow offset before starting a new framing transition.
@@ -1925,13 +1910,11 @@ val animator = viewer.animator
          )
          cameraToEye = when {
           wantsCallClose -> callCloseEye.copyOf()
-          wantsBeachFocus -> beachFocusEye.copyOf()
           wantsCloseCamera -> closeEye.copyOf()
           else -> wideEye.copyOf()
          }
          cameraToCenter = when {
           wantsCallClose -> callCloseCenter.copyOf()
-          wantsBeachFocus -> beachFocusCenter.copyOf()
           wantsCloseCamera -> closeCenter.copyOf()
           else -> wideCenter.copyOf()
          }
@@ -1939,7 +1922,6 @@ val animator = viewer.animator
          cameraTransitionActive = true
          lastCameraClose = wantsCloseCamera
          lastCameraCallClose = wantsCallClose
-         lastCameraBeachFocus = wantsBeachFocus
         }
         var frameEye = if (cameraTransitionActive) {
          val linear = ((frameTimeNanos - cameraTransitionStartNanos) / 650_000_000.0).toFloat().coerceIn(0f, 1f)
@@ -1951,13 +1933,11 @@ val animator = viewer.animator
         } else Pair(
          when {
           lastCameraCallClose -> callCloseEye.copyOf()
-          lastCameraBeachFocus -> beachFocusEye.copyOf()
           lastCameraClose -> closeEye.copyOf()
           else -> wideEye.copyOf()
          },
          when {
           lastCameraCallClose -> callCloseCenter.copyOf()
-          lastCameraBeachFocus -> beachFocusCenter.copyOf()
           lastCameraClose -> closeCenter.copyOf()
           else -> wideCenter.copyOf()
          }
