@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/rocketbox-avatar.yml"
       - "scripts/merge-rocketbox.mjs"
+      - "scripts/decompress-meshopt.mjs"
   workflow_dispatch:
 
 permissions:
