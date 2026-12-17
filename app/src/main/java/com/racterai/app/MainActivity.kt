@@ -804,6 +804,25 @@ private data class FilamentEnvironmentHandle(
 private const val HOME_WORLD_MODEL_URL = "https://cdn.3dassets.dev/assets/29882/v1/model.glb"
 private const val BEACH_WORLD_MODEL_URL = "https://cdn.mint.gg/owned-artifacts/25ace83e0db508ed3a3ec8f46b3c01576e655fd66b7a996753c5b4173ffc3010"
 
+private fun readAssetDirect(context: Context, assetName: String): ByteBuffer {
+ context.assets.open(assetName).use { input ->
+  val expectedBytes = input.available()
+  require(expectedBytes >= 12) { "Asset is missing or too small: $assetName" }
+  val buffer = ByteBuffer.allocateDirect(expectedBytes)
+  val chunk = ByteArray(1024 * 1024)
+  while (true) {
+   val count = input.read(chunk)
+   if (count < 0) break
+   if (count == 0) continue
+   require(buffer.remaining() >= count) { "Asset size changed while reading: $assetName" }
+   buffer.put(chunk, 0, count)
+  }
+  buffer.flip()
+  require(buffer.remaining() == expectedBytes) { "Asset is incomplete: $assetName" }
+  return buffer
+ }
+}
+
 private fun isValidWorldGlb(file: File, minimumBytes: Long): Boolean {
  if (!file.isFile || file.length() < minimumBytes || file.length() < 12L) return false
  return try {
@@ -863,7 +882,9 @@ private suspend fun downloadWorldModel(
   cachedModel.delete()
   throw IllegalStateException("Cached world GLB is incomplete or invalid")
  }
- ByteBuffer.wrap(cachedModel.readBytes())
+ java.nio.channels.FileChannel.open(cachedModel.toPath(), java.nio.file.StandardOpenOption.READ).use { channel ->
+  channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0L, channel.size())
+ }
 }
 
 private suspend fun downloadBeachWorldModel(context: Context): ByteBuffer =
@@ -1273,9 +1294,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val choreographer = android.view.Choreographer.getInstance()
 
      try {
-      ctx.assets.open("ara.glb").use { stream ->
-       val bytes = stream.readBytes()
-       viewer.loadModelGlb(ByteBuffer.wrap(bytes))
+      val modelBuffer = readAssetDirect(ctx, "ara.glb")
+       val modelByteCount = modelBuffer.remaining()
+       viewer.loadModelGlb(modelBuffer)
        val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse ara.glb" }
        // Inspect the actual GLB rig before applying procedural eye/head motion.
        // Node names vary by export, so never guess joint names or rotate arbitrary nodes.
@@ -1399,7 +1420,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        Log.i("RacterAI", "Eye nodes discovered: " + eyeNodes.joinToString(","))
        modelLoaded = true
        modelError = null
-       Log.i("RacterAI", "Ara female preset GLB loaded: ${bytes.size} bytes")
+       Log.i("RacterAI", "Ara female preset GLB loaded: ${modelByteCount} bytes")
       }
      } catch (error: Throwable) {
       modelLoaded = false
