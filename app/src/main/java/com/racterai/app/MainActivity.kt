@@ -1236,6 +1236,36 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val eyeJointEntities = mutableListOf<Int>()
      val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
+     var wideDistance = 2.05 * avatarWorldScale
+     val widePitchRadians = Math.toRadians(5.0)
+     val portraitPitchRadians = Math.toRadians(-4.0)
+     var lastCameraWidth = 0
+     var lastCameraHeight = 0
+     fun updateAutomaticCameraFraming() {
+      val width = surface.width.coerceAtLeast(1)
+      val height = surface.height.coerceAtLeast(1)
+      if (width == lastCameraWidth && height == lastCameraHeight) return
+      lastCameraWidth = width
+      lastCameraHeight = height
+      val aspect = width.toDouble() / height.toDouble()
+      val fovDegrees = 35.0
+      camera.setProjection(fovDegrees, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
+      val halfFovTangent = kotlin.math.tan(Math.toRadians(fovDegrees / 2.0))
+      val verticalFit = 0.62 / halfFovTangent
+      val horizontalFit = (0.36 / aspect) / halfFovTangent
+      wideDistance = maxOf(verticalFit, horizontalFit, 1.65) * avatarWorldScale
+      closeDistance = maxOf(0.82, wideDistance * 0.43) * avatarWorldScale
+      callCloseDistance = maxOf(0.64, wideDistance * 0.31) * avatarWorldScale
+      for (axis in 0..2) {
+       wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
+       closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
+       callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
+      }
+      wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
+      closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
+      callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
+      Log.i("RacterAI", "Automatic camera framing " + width + "x" + height + " wide=" + wideDistance)
+     }
 
      try {
       val modelBuffer = readAssetDirect(ctx, "character.glb")
@@ -1326,38 +1356,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
        // Portrait views retain a gentle near-level angle for face framing.
-       val widePitchRadians = Math.toRadians(5.0)
-       val portraitPitchRadians = Math.toRadians(-4.0)
        wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
        closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
        callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
-      var lastCameraWidth = 0
-      var lastCameraHeight = 0
-      fun updateAutomaticCameraFraming() {
-       val width = surface.width.coerceAtLeast(1)
-       val height = surface.height.coerceAtLeast(1)
-       if (width == lastCameraWidth && height == lastCameraHeight) return
-       lastCameraWidth = width
-       lastCameraHeight = height
-       val aspect = width.toDouble() / height.toDouble()
-       val fovDegrees = 35.0
-       camera.setProjection(fovDegrees, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
-       val halfFovTangent = kotlin.math.tan(Math.toRadians(fovDegrees / 2.0))
-       val verticalFit = 0.62 / halfFovTangent
-       val horizontalFit = (0.36 / aspect) / halfFovTangent
-       wideDistance = maxOf(verticalFit, horizontalFit, 1.65) * avatarWorldScale
-       closeDistance = maxOf(0.82, wideDistance * 0.43) * avatarWorldScale
-       callCloseDistance = maxOf(0.64, wideDistance * 0.31) * avatarWorldScale
-       for (axis in 0..2) {
-        wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
-        closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
-        callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       }
-       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
-       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
-       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
-       Log.i("RacterAI", "Automatic camera framing " + width + "x" + height + " wide=" + wideDistance)
-      }
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
