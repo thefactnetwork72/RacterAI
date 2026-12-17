@@ -1626,23 +1626,41 @@ val animator = viewer.animator
             idleTerms.any { name.contains(it) } && unwanted.none { name.contains(it) }
            } ?: -1
           }
+          fun findTalkingGestureClip(): Int {
+           // Prefer an authored conversational gesture over generic wave/raise clips.
+           val preferred = listOf("talk with gestures", "talking with gestures", "conversation", "explaining", "explain")
+           preferred.forEach { term ->
+            val match = (0 until animator.animationCount).firstOrNull { index ->
+             animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
+            }
+            if (match != null) return match
+           }
+           return -1
+          }
           var selectedAnimation = -1
           if (!isWalkingToActivity && postureLocked) selectedAnimation = findClip(postureKeywords)
           if (selectedAnimation < 0 && !isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) selectedAnimation = findClip(taskPhaseKeywords[phase])
           if (selectedAnimation < 0 && !postureLocked) selectedAnimation = findClip(keywords)
-          // Speaking/listening/thinking should not select a talk-gesture clip;
-          // lip-sync and facial expressions provide speech while the arms stay relaxed.
+          val neutralIdle = findNeutralIdleClip()
+          val isSpeakingAction = actionKey == "speaking" || MainActivity.audioState == "output"
           if (actionKey in setOf("speaking", "listening", "thinking", "idle")) {
-           selectedAnimation = findNeutralIdleClip()
+           // Keep both arms relaxed most of the time, then briefly use a natural
+           // conversation gesture and return to the straight, neutral standing pose.
+           val talkGesture = if (isSpeakingAction) findTalkingGestureClip() else -1
+           val gestureWindow = activityElapsed % 3.8f
+           selectedAnimation = if (talkGesture >= 0 && gestureWindow in 2.55f..3.55f) talkGesture else neutralIdle
           }
-          // Never fall back to animation zero: in this GLB the first clip may be
-          // a raised-hand gesture. If no neutral clip exists, preserve the bind pose.
-          if (selectedAnimation < 0) selectedAnimation = findNeutralIdleClip()
+          // Never fall back to animation zero: it may be a permanent raised-hand pose.
+          if (selectedAnimation < 0) selectedAnimation = neutralIdle
           if (selectedAnimation >= 0) {
            val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-           // Hold the final seated/lying pose; do not loop the sit-down clip back to standing.
            val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
-           val elapsed = if (isHeldPosture) activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f)) else activityElapsed % duration
+           val isNeutralTalking = actionKey in setOf("speaking", "listening", "thinking", "idle") && selectedAnimation == neutralIdle
+           val elapsed = when {
+            isHeldPosture -> activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f))
+            isNeutralTalking -> 0f
+            else -> activityElapsed % duration
+           }
            animator.applyAnimation(selectedAnimation, elapsed)
           }
           animator.updateBoneMatrices()
