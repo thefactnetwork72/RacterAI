@@ -1643,12 +1643,16 @@ val animator = viewer.animator
           if (selectedAnimation < 0 && !isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) selectedAnimation = findClip(taskPhaseKeywords[phase])
           if (selectedAnimation < 0 && !postureLocked) selectedAnimation = findClip(keywords)
           val neutralIdle = findNeutralIdleClip()
+          if (lastActivity != currentActivity) {
+           val neutralName = if (neutralIdle >= 0) animator.getAnimationName(neutralIdle) else "none"
+           Log.i("RacterAI", "Activity changed to $currentActivity; neutral animation=$neutralName")
+          }
           val isSpeakingAction = actionKey == "speaking" || MainActivity.audioState == "output"
           if (actionKey in setOf("listening", "thinking", "idle")) {
-           // Do not autoplay any skeletal idle/listening clip on video-call entry:
-           // several bundled idle clips hold an arm up. Keep the model's relaxed
-           // authored rest pose until Ara is actually speaking or doing an action.
-           selectedAnimation = -1
+           // Always actively apply the filtered neutral clip on entry. Leaving
+           // selectedAnimation=-1 preserves the previous gesture's last bone pose,
+           // which can leave both hands raised throughout the listening screen.
+           selectedAnimation = neutralIdle
           } else if (actionKey == "speaking") {
            // Gesture only while Ara is speaking; never trigger it just because
            // the live video session has opened and the microphone is listening.
