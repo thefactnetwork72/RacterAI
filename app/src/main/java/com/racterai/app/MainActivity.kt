@@ -1255,6 +1255,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         }
        }
        Log.i("RacterAI", "Facial blend shapes ready on ${facialMorphHandles.size} renderable(s)")
+       val loadedAnimator = viewer.animator
+       if (loadedAnimator != null) {
+        val clipNames = (0 until loadedAnimator.animationCount).mapNotNull { loadedAnimator.getAnimationName(it) }
+        Log.i("RacterAI", "Ara animation clips: " + clipNames.joinToString(" | "))
+       }
        viewer.transformToUnitCube()
        // Calibrate all camera presets only AFTER the avatar has been normalized.
        // ModelViewer's pre-load camera is not a reliable full-body framing and
@@ -1608,28 +1613,39 @@ val animator = viewer.animator
            terms.any { name.contains(it) }
           } ?: -1
           fun findNeutralIdleClip(): Int {
-           val idleTerms = listOf("idle", "stand", "rest", "neutral")
-           val unwanted = listOf("wave", "gesture", "talk", "speak", "raise", "hand", "point", "greet", "phone")
+           val idleTerms = listOf("idle", "stand", "rest", "neutral", "breath")
+           // Never use a gesture/talking clip as the idle fallback: many avatar
+           // packs name these clips "idle" even though one arm stays raised.
+           val unwanted = listOf(
+            "wave", "gesture", "talk", "speak", "raise", "hand", "point",
+            "greet", "phone", "arm", "salute", "welcome", "present", "explain",
+            "cheer", "clap", "dance", "reach", "hold"
+           )
            return (0 until animator.animationCount).firstOrNull { index ->
             val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
             idleTerms.any { name.contains(it) } && unwanted.none { name.contains(it) }
-           } ?: findClip(listOf("idle", "stand", "rest"))
+           } ?: -1
           }
           var selectedAnimation = -1
           if (!isWalkingToActivity && postureLocked) selectedAnimation = findClip(postureKeywords)
           if (selectedAnimation < 0 && !isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) selectedAnimation = findClip(taskPhaseKeywords[phase])
           if (selectedAnimation < 0 && !postureLocked) selectedAnimation = findClip(keywords)
-          // If this model has no clip for the requested action, return to a named
-          // idle/standing clip instead of blindly replaying animation zero.
-          if (selectedAnimation < 0) {
-           selectedAnimation = findNeutralIdleClip().takeIf { it >= 0 } ?: 0
+          // Speaking/listening/thinking should not select a talk-gesture clip;
+          // lip-sync and facial expressions provide speech while the arms stay relaxed.
+          if (actionKey in setOf("speaking", "listening", "thinking", "idle")) {
+           selectedAnimation = findNeutralIdleClip()
           }
-          val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-          // Hold the final seated/lying pose; do not loop the sit-down clip back to standing.
+          // Never fall back to animation zero: in this GLB the first clip may be
+          // a raised-hand gesture. If no neutral clip exists, preserve the bind pose.
+          if (selectedAnimation < 0) selectedAnimation = findNeutralIdleClip()
+          if (selectedAnimation >= 0) {
+           val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
+           // Hold the final seated/lying pose; do not loop the sit-down clip back to standing.
            val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
            val elapsed = if (isHeldPosture) activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f)) else activityElapsed % duration
            animator.applyAnimation(selectedAnimation, elapsed)
-         animator.updateBoneMatrices()
+          }
+          animator.updateBoneMatrices()
         }
         // Cinematic third-person follow camera. Keep the established close-up
         // while Ara speaks; during activities use the full-body wide shot and
