@@ -23,30 +23,38 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Download Rocketbox Female Adult 08 and female motion pack
+          node-version: "22"
+      - name: Download official Rocketbox converted avatar and animation archives
         run: |
-          mkdir -p build/rocketbox app/src/main/assets
+          mkdir -p build/rocketbox/avatar build/rocketbox/motions app/src/main/assets
           curl --fail --location --retry 4 --retry-all-errors \
-            "https://huggingface.co/datasets/rxr1/rocketbox-avatars-glb/resolve/main/engine/female-adult-08/female-adult-08.glb" \
-            --output build/rocketbox/female-adult-08.glb
+            "https://github.com/ch-bas/rocketbox-threejs/releases/download/v0.1.4/rocketbox-threejs-mid.zip" \
+            --output build/rocketbox/avatar.zip
           curl --fail --location --retry 4 --retry-all-errors \
-            "https://raw.githubusercontent.com/ch-bas/rocketbox-threejs/main/demo/fixture/animations/rocketbox-anims-female.glb" \
-            --output build/rocketbox/rocketbox-anims-female.glb
-          test "$(head -c 4 build/rocketbox/female-adult-08.glb)" = "glTF"
-          test "$(head -c 4 build/rocketbox/rocketbox-anims-female.glb)" = "glTF"
-      - name: Merge the female Biped motion clips into the avatar GLB
+            "https://github.com/ch-bas/rocketbox-threejs/releases/download/v0.1.4/rocketbox-threejs-animations.zip" \
+            --output build/rocketbox/animations.zip
+          unzip -oq build/rocketbox/avatar.zip -d build/rocketbox/avatar
+          unzip -oq build/rocketbox/animations.zip -d build/rocketbox/motions
+          AVATAR="$(find build/rocketbox/avatar -type f -name 'Female_Adult_08.mid.glb' -print -quit)"
+          MOTIONS="$(find build/rocketbox/motions -type f -name 'rocketbox-anims-female.glb' -print -quit)"
+          test -n "$AVATAR"
+          test -n "$MOTIONS"
+          test "$(head -c 4 "$AVATAR")" = "glTF"
+          test "$(head -c 4 "$MOTIONS")" = "glTF"
+          echo "ROCKETBOX_AVATAR=$AVATAR" >> "$GITHUB_ENV"
+          echo "ROCKETBOX_MOTIONS=$MOTIONS" >> "$GITHUB_ENV"
+      - name: Merge the full female Biped motion set into Female Adult 08
         run: |
           node scripts/merge-rocketbox.mjs \
-            build/rocketbox/female-adult-08.glb \
-            build/rocketbox/rocketbox-anims-female.glb \
+            "$ROCKETBOX_AVATAR" \
+            "$ROCKETBOX_MOTIONS" \
             build/rocketbox/ara-rocketbox.glb
           cp build/rocketbox/ara-rocketbox.glb app/src/main/assets/ara.glb
           cat > app/src/main/assets/ROCKETBOX_CREDIT.txt <<'EOF'
           Character: Female_Adult_08 (Microsoft Rocketbox Avatar Library).
           Source: https://github.com/microsoft/Microsoft-Rocketbox
-          Converted avatar and female animation pack: https://github.com/ch-bas/rocketbox-threejs
-          Avatar dataset: https://huggingface.co/datasets/rxr1/rocketbox-avatars-glb
+          Converted avatar and animation packs: https://github.com/ch-bas/rocketbox-threejs
+          Release: https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0.1.4
           License: MIT. Preserve the original Microsoft Rocketbox copyright and permission notice.
           EOF
       - name: Commit integrated Rocketbox avatar
