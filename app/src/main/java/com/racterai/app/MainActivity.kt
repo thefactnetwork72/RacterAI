@@ -1286,10 +1286,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
         avatarBaseTransform[index] *= avatarWorldScale
        }
-       // Keep the normalized avatar centered at the origin. The camera presets
-       // are calibrated around this origin; an extra -0.70 Y shift moves most of
-       // the character below the camera target and can produce an apparently empty view.
-       avatarBaseTransform[13] = 0f
+       // Preserve the translation produced by transformToUnitCube().
+       // Do not apply the old extra -0.70 Y offset: it pushed the avatar
+       // below the calibrated camera framing.
        viewer.engine.transformManager.setTransform(avatarRootInstance, avatarBaseTransform)
        homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
 
