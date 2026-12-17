@@ -1204,7 +1204,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // These targets are recalibrated after transformToUnitCube() normalizes Ara.
      val closeCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     val closeDistance = 0.88 * avatarWorldScale
+     val closeDistance = 0.76 * avatarWorldScale
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
@@ -1212,7 +1212,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // Periodically move into a true video-call portrait while she is speaking.
      val callCloseCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     val callCloseDistance = 0.58 * avatarWorldScale
+     val callCloseDistance = 0.54 * avatarWorldScale
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
@@ -1228,8 +1228,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var cameraFromCenter = wideCenter.copyOf()
      var cameraToEye = wideEye.copyOf()
      var cameraToCenter = wideCenter.copyOf()
-     // Smooth third-person camera tracking: keep Ara anchored while the beach world
-     // scrolls around her, creating the sense of travelling through a 3D game world.
+     // Character-follow camera: keep the lens aimed at Ara's normalized root anchor.
+     // The lobby remains around her while camera framing stays close and steady.
      var cameraFollowX = 0f
      var cameraFollowY = 0f
      var cameraFollowZ = 0f
@@ -1341,7 +1341,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[0] = 0.0
        wideCenter[1] = -0.18 * avatarWorldScale
        wideCenter[2] = 0.0
-       val wideDistance = 3.20 * avatarWorldScale
+       val wideDistance = 2.05 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
@@ -1355,7 +1355,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
        // Wide view looks down toward the beach and avatar's feet.
        // Portrait views retain a gentle near-level angle for face framing.
-       val widePitchRadians = Math.toRadians(9.0)
+       val widePitchRadians = Math.toRadians(5.0)
        val portraitPitchRadians = Math.toRadians(-4.0)
        wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
        closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
@@ -1856,14 +1856,12 @@ val animator = viewer.animator
         // face-and-shoulders close-up while speaking, full-body wide view otherwise.
         val wantsCallClose = isSpeakingNow
         val wantsCloseCamera = false
-        // Hard-lock the camera's world translation to the avatar root every frame.
-        // The avatar itself already moves with eased interpolation, so a second
-        // camera lag causes her to drift out of frame and then appear again.
-        // Moving camera and look-at target by the exact same root offset makes
-        // the apartment scroll naturally behind Ara, like a third-person game.
+        // Keep the camera target locked to the character anchor every frame.
+        // This prevents drift during animation and keeps Ara near the center
+        // while the homely lobby remains visible around her.
         cameraFollowLastNanos = frameTimeNanos
-        // The avatar stays at a fixed world-space anchor; only environment roots
-        // translate, so the camera never has to chase a moving character.
+        // Character motion is currently anchored at the lobby center; if root
+        // motion is introduced later, apply its exact offset to camera and target.
         cameraFollowX = 0f
         cameraFollowY = 0f
         cameraFollowZ = 0f
