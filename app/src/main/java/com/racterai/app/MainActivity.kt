@@ -1268,6 +1268,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var rightHandEntity = 0
      var leftHandEntity = 0
      var headEntity = 0
+     val eyeJointEntities = mutableListOf<Int>()
      val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
 
@@ -1289,6 +1290,20 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        }.distinct().toList()
        Log.i("RacterAI", "Ara gaze rig nodes: " + if (rigNodeNames.isEmpty()) "NONE FOUND" else rigNodeNames.joinToString(" | "))
        val rigInstance = loadedAsset.instance
+       // Only animate eye joints that are genuinely part of the GLB skin.
+       // This avoids rotating similarly named mesh nodes or unrelated objects.
+       eyeJointEntities.clear()
+       for (skinIndex in 0 until rigInstance.skinCount) {
+        rigInstance.getJointsAt(skinIndex).forEach { jointEntity ->
+         val jointName = loadedAsset.getName(jointEntity)?.lowercase(Locale.ROOT).orEmpty()
+         if (jointName.contains("eye") &&
+             (jointName.contains("left") || jointName.contains("right") ||
+              jointName.endsWith("_l") || jointName.endsWith("_r") ||
+              jointName.contains("eye_l") || jointName.contains("eye_r"))) {
+          if (!eyeJointEntities.contains(jointEntity)) eyeJointEntities.add(jointEntity)
+         }
+        }
+       }
        val skinJointNames = (0 until rigInstance.skinCount).flatMap { skinIndex ->
         rigInstance.getJointsAt(skinIndex).asSequence().mapNotNull { jointEntity ->
          loadedAsset.getName(jointEntity)?.let { "skin[$skinIndex]:$it" }
@@ -1813,6 +1828,38 @@ val animator = viewer.animator
              headTransform[offset + 2] = r20 * x + r21 * y + r22 * z
             }
             headManager.setTransform(headInstance, headTransform)
+           }
+          }
+          // Eye contact: use only named left/right eye skin joints discovered in Ara's GLB.
+          // The tiny independent offsets follow the conversation state and never alter the root/camera.
+          if (eyeJointEntities.isNotEmpty() && !isWalkingToActivity &&
+              actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful", "winking")) {
+           val eyeManager = viewer.engine.transformManager
+           val gazeTime = activityElapsed.toDouble()
+           val gazeX = (kotlin.math.sin(gazeTime * 0.41 + 0.7) * 0.018 +
+            if (actionKey == "listening") 0.012 else 0.0).toFloat()
+           val gazeY = (kotlin.math.sin(gazeTime * 0.63) * 0.022 +
+            if (actionKey == "thinking") 0.014 else 0.0).toFloat()
+           val cy = kotlin.math.cos(gazeY); val sy = kotlin.math.sin(gazeY)
+           val cx = kotlin.math.cos(gazeX); val sx = kotlin.math.sin(gazeX)
+           val r00 = cy; val r01 = sy * sx; val r02 = sy * cx
+           val r10 = 0f; val r11 = cx; val r12 = -sx
+           val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
+           eyeJointEntities.forEach { eyeEntity ->
+            val eyeInstance = eyeManager.getInstance(eyeEntity)
+            if (eyeInstance != 0) {
+             val eyeTransform = eyeManager.getTransform(eyeInstance, FloatArray(16))
+             for (column in 0..2) {
+              val offset = column * 4
+              val x = eyeTransform[offset]
+              val y = eyeTransform[offset + 1]
+              val z = eyeTransform[offset + 2]
+              eyeTransform[offset] = r00 * x + r01 * y + r02 * z
+              eyeTransform[offset + 1] = r10 * x + r11 * y + r12 * z
+              eyeTransform[offset + 2] = r20 * x + r21 * y + r22 * z
+             }
+             eyeManager.setTransform(eyeInstance, eyeTransform)
+            }
            }
           }
           animator.updateBoneMatrices()
