@@ -1347,37 +1347,17 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // the 42-unit horizontal world footprint.
        val beachHeightScale = 0.10f
        val beachVerticalScale = beachScale * beachHeightScale
-       val beachFloor = -0.5f
+       // Keep Ara's normalized foot plane fixed at its existing world Y:
+       // transformToUnitCube places her root at +0.12 and her feet at -0.38.
+       // Anchor the beach GLB's lower bound to that same plane instead of
+       // moving Ara/camera when the environment finishes loading.
+       val beachFloor = 0.12f * avatarWorldScale - 0.5f * avatarWorldScale
        val beachTransform = floatArrayOf(
         beachScale,0f,0f,0f, 0f,beachVerticalScale,0f,0f, 0f,0f,beachScale,0f,
         -beachCenter[0] * beachScale, beachFloor - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
-
-       // Do not use the beach GLB's vertical midpoint as the ground plane:
-       // cliffs, water volumes or decorative geometry can make that midpoint
-       // several metres above the playable area and move Ara out of view.
-       // The beach root maps its lower bound to beachFloor, so use only a small,
-       // bounded fraction of the vertical extent as a surface allowance.
-       val desiredFootClearance = 0.01f
-       val beachSurfaceOffset = (beachHalf[1] * beachVerticalScale * 0.08f).coerceIn(0f, 0.12f)
-       val beachSurfaceY = beachFloor + beachSurfaceOffset
-       homeAvatarMotion?.let { motion ->
-        val alignedAvatarTransform = motion.baseTransform.copyOf()
-        val normalizedAvatarFootY = -0.5f * avatarWorldScale
-        val currentFootY = alignedAvatarTransform[13] + normalizedAvatarFootY
-        val targetFootY = beachSurfaceY + desiredFootClearance
-        val liftY = targetFootY - currentFootY
-        alignedAvatarTransform[13] += liftY
-        viewer.engine.transformManager.setTransform(motion.rootInstance, alignedAvatarTransform)
-        homeAvatarMotion = HomeAvatarMotion(motion.rootInstance, alignedAvatarTransform)
-        // Move every camera preset and any active transition by the same amount.
-        listOf(wideEye, wideCenter, closeEye, closeCenter, callCloseEye, callCloseCenter,
-         cameraFromEye, cameraFromCenter, cameraToEye, cameraToCenter).forEach { vector ->
-         vector[1] += liftY.toDouble()
-        }
-        Log.i("RacterAI", "Aligned Ara with beach surface: surfaceY=$beachSurfaceY, liftY=$liftY, footClearance=$desiredFootClearance")
-       } ?: Log.w("RacterAI", "Beach loaded before avatar; surface alignment deferred")
+       Log.i("RacterAI", "Beach anchored to fixed Ara foot plane: floor=$beachFloor")
        Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
        viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
