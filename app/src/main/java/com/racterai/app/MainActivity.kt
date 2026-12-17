@@ -1305,8 +1305,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
         avatarBaseTransform[index] *= avatarWorldScale
        }
-       // Lower Ara by 0.50 world unit from the previous +0.12 root offset.
-       avatarBaseTransform[13] -= 0.38f * avatarWorldScale
+       // Set Ara root Y offset to -0.70 world units.
+       avatarBaseTransform[13] -= 0.70f * avatarWorldScale
        viewer.engine.transformManager.setTransform(avatarRootInstance, avatarBaseTransform)
        homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
 
@@ -1372,7 +1372,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         -2.4f - beachCenter[2] * beachScale, 1f
        )
        val transformedBeachMinY = beachFloor - 1.62f * avatarWorldScale
-       Log.i("RacterAI", "Beach vertical placement: avatarFootY=-0.38, beachBoundsMinY=$transformedBeachMinY, sourceMinY=${beachCenter[1] - beachHalf[1]}, verticalScale=$beachVerticalScale")
+       Log.i("RacterAI", "Beach vertical placement: avatarFootY=-1.20, beachBoundsMinY=$transformedBeachMinY, sourceMinY=${beachCenter[1] - beachHalf[1]}, verticalScale=$beachVerticalScale")
        Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
        viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
