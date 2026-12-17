@@ -17,6 +17,8 @@
     "faceShapes": true,
     "speechShapes": true,
     "animations": true,
-    "eyes": "blackbrown"
+    "eyes": "blackbrown",
+    "outfitTint": "#D96B70",
+    "outfitPattern": "solid"
   }
 }
