@@ -1287,6 +1287,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         }
        }.distinct()
        Log.i("RacterAI", "Ara gaze rig nodes: " + if (rigNodeNames.isEmpty()) "NONE FOUND" else rigNodeNames.joinToString(" | "))
+       val rigInstance = loadedAsset.instance
+       val skinJointNames = (0 until rigInstance.skinCount).flatMap { skinIndex ->
+        rigInstance.getJointsAt(skinIndex).mapNotNull { jointEntity ->
+         loadedAsset.getName(jointEntity)?.let { "skin[$skinIndex]:$it" }
+        }
+       }.distinct()
+       Log.i("RacterAI", "Ara skin joints: " + if (skinJointNames.isEmpty()) "NONE FOUND" else skinJointNames.joinToString(" | "))
+       Log.i("RacterAI", "Ara skin count: ${rigInstance.skinCount}")
        val renderableManager = viewer.engine.renderableManager
        loadedAsset.renderableEntities.forEach { entity ->
         val instance = renderableManager.getInstance(entity)
