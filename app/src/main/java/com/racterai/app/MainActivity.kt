@@ -1421,7 +1421,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        modelLoaded = true
        modelError = null
        Log.i("RacterAI", "Ara female preset GLB loaded: ${modelByteCount} bytes")
-      }
      } catch (error: Throwable) {
       modelLoaded = false
       modelError = error.message ?: error.javaClass.simpleName
