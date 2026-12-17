@@ -903,7 +903,12 @@ private fun isHomeActivity(activity: String): Boolean =
   "teasing", "playful", "winking", "hair_flip", "dancing", "posing"
  )
 
-private data class FacialMorphHandle(val instance: Int, val weights: FloatArray)
+private data class FacialMorphHandle(
+ val instance: Int,
+ val weights: FloatArray,
+ val smoothedWeights: FloatArray = FloatArray(weights.size),
+ var lastFrameNanos: Long = 0L
+)
 
 private data class ConversationBehavior(val activity: String, val expression: String)
 
@@ -1079,15 +1084,16 @@ private fun applyFacialMorphs(
    "thinking" -> { w[6] = 0.12f; w[7] = 0.12f; w[12] = 0.08f }
    else -> { w[12] = 0.10f }
   }
-  // Natural bilateral blink about every 4 seconds, with a short smooth closure.
-  val blinkPhase = (timeMs % 4100L).toFloat() / 4100f
-  val blink = when {
-   blinkPhase < 0.035f -> (blinkPhase / 0.035f).coerceIn(0f, 1f)
-   blinkPhase < 0.07f -> (1f - (blinkPhase - 0.035f) / 0.035f).coerceIn(0f, 1f)
-   else -> 0f
-  }
-  w[0] = blink
-  w[1] = blink
+  // Irregular, short blinks avoid the visibly mechanical fixed-interval loop.
+  val blinkSecond = timeMs / 1000L
+  val blinkWithinSecond = timeMs % 1000L
+  val blinkSeed = (blinkSecond * 1103515245L + 12345L) and 0x7fffffffL
+  val blink = if (blinkSeed % 5L == 0L && blinkWithinSecond < 150L) {
+   val phase = blinkWithinSecond / 150f
+   if (phase < 0.45f) phase / 0.45f else (1f - phase) / 0.55f
+  } else 0f
+  w[0] = blink.coerceIn(0f, 1f)
+  w[1] = blink.coerceIn(0f, 1f)
   // A brief one-eye wink gives teasing/playful replies a distinct expression.
   if (expression == "playful" || expression == "teasing" ||
       activityKey in setOf("teasing", "playful", "winking")) {
@@ -1101,7 +1107,18 @@ private fun applyFacialMorphs(
    w[viseme] = if (viseme in 29..33) 0.82f else 0.62f
    w[11] = if (viseme == 29 || viseme == 32) 0.48f else 0.22f
   }
-  renderables.setMorphWeights(handle.instance, w, 0)
+  // Ease expressions and mouth shapes rather than snapping morph weights.
+  // Blinks and speech visemes remain responsive; emotion changes are softer.
+  val deltaSeconds = if (handle.lastFrameNanos > 0L) {
+   ((frameTimeNanos - handle.lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.1f)
+  } else 1f / 60f
+  for (index in w.indices) {
+   val timeConstant = if (index in 0..1 || (speaking && index in 20..33)) 0.045f else 0.18f
+   val blend = 1f - kotlin.math.exp(-deltaSeconds / timeConstant)
+   handle.smoothedWeights[index] += (w[index] - handle.smoothedWeights[index]) * blend
+  }
+  handle.lastFrameNanos = frameTimeNanos
+  renderables.setMorphWeights(handle.instance, handle.smoothedWeights, 0)
  }
 }
 
