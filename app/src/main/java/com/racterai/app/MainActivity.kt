@@ -1188,10 +1188,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val choreographer = android.view.Choreographer.getInstance()
 
      try {
-      val modelBuffer = readAssetDirect(ctx, "ara.glb")
+      val modelBuffer = readAssetDirect(ctx, "character.glb")
        val modelByteCount = modelBuffer.remaining()
        viewer.loadModelGlb(modelBuffer)
-       val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse ara.glb" }
+       val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse character.glb" }
        // Inspect the actual GLB rig before applying procedural eye/head motion.
        // Node names vary by export, so never guess joint names or rotate arbitrary nodes.
        val rigNodeNames = loadedAsset.entities.asSequence().mapNotNull { entity ->
