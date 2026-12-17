@@ -1509,19 +1509,31 @@ val animator = viewer.animator
             listOf("gestic_talk_excited_01")
            )
            "winking" -> listOf(
-            listOf("gestic_talk_cool", "gestic_talk_relaxed_01"),
-            listOf("wave_02"),
-            listOf("gestic_laugh_low"),
-            listOf("gestic_shrug_01")
+            listOf("idle_look_around"),
+            listOf("talk"),
+            listOf("wave")
            )
            "hair_flip" -> listOf(
-            listOf("idle_touch_hair_01"),
-            listOf("gestic_talk_relaxed_01"),
-            listOf("idle_look_around_02")
+            listOf("idle_look_around"),
+            listOf("idle_breathe"),
+            listOf("talk")
            )
            "dancing" -> listOf(
-            listOf("dancing_affective"),
-            listOf("dancing_silly")
+            listOf("stroll"),
+            listOf("wave"),
+            listOf("talk")
+           )
+           "teasing" -> listOf(
+            listOf("talk"),
+            listOf("wave"),
+            listOf("phone_talk"),
+            listOf("idle_look_around")
+           )
+           "playful" -> listOf(
+            listOf("wave"),
+            listOf("stroll"),
+            listOf("talk"),
+            listOf("idle_look_around")
            )
            else -> emptyList()
           }
@@ -1558,8 +1570,8 @@ val animator = viewer.animator
            val preferred = listOf(
             "gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_excited_01",
             "gestic_presentation_left_01", "gestic_presentation_right_01",
-            "gestic_talk_neutral_01", "talk with gestures", "talking with gestures",
-            "conversation", "explaining", "explain"
+            "gestic_talk_neutral_01", "talk", "phone_talk", "wave",
+            "talk with gestures", "talking with gestures", "conversation", "explaining", "explain"
            )
            val matches = preferred.mapNotNull { term ->
             (0 until animator.animationCount).firstOrNull { index ->
@@ -1572,7 +1584,8 @@ val animator = viewer.animator
            val variants = listOf(
             "gestic_listen_neutral_02", "gestic_listen_accept_01",
             "gestic_listen_deny_01", "gestic_listen_excited_01",
-            "gestic_listen_nervous_01", "gestic_listen_sad_01"
+            "gestic_listen_nervous_01", "gestic_listen_sad_01",
+            "listen", "idle_look_around", "idle_breathe"
            ).mapNotNull { term ->
             (0 until animator.animationCount).firstOrNull { index ->
              animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
