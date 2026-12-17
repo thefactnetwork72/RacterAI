@@ -1160,7 +1160,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
      // return to the same wide shot the app already used.
-     // Ara uses a 0.50f uniform scale after unit-cube normalization.
+     // Ara uses a 1.0f uniform scale after unit-cube normalization.
      // Camera framing, ground alignment and world travel use the same scale.
      val avatarWorldScale = 1.0f
      val camera = viewer.camera
@@ -1289,18 +1289,18 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[1] += viewportLookUp
        closeCenter[1] += viewportLookUp
        callCloseCenter[1] += viewportLookUp
-       // A small elevated viewpoint looks gently down at Ara. Keep the same
-       // 4-degree pitch in every preset by scaling the camera rise with distance.
-       val downwardPitchRadians = Math.toRadians(-4.0)
-       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(downwardPitchRadians)
-       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(downwardPitchRadians)
-       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(downwardPitchRadians)
-       Log.i("RacterAI", "Camera presets calibrated: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance, viewportLookUp=$viewportLookUp, downwardPitch=4deg")
+       // Place the camera slightly below its look-at target so it looks upward
+       // by 4 degrees, consistently across all camera presets.
+       val upwardPitchRadians = Math.toRadians(-4.0)
+       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(upwardPitchRadians)
+       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(upwardPitchRadians)
+       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(upwardPitchRadians)
+       Log.i("RacterAI", "Camera presets calibrated: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance, viewportLookUp=$viewportLookUp, upwardPitch=4deg")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
        val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
-       // Apply the requested 0.50f uniform scale to the normalized avatar.
+       // Apply the configured 1.0f uniform scale to the normalized avatar.
        // Scale the root basis only; keep its translation intact for ground alignment.
        for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
         avatarBaseTransform[index] *= avatarWorldScale
@@ -1355,7 +1355,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
        val beachMaxSpan = maxOf(beachWidth, beachDepth)
        val beachScale = (42.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
-       // Keep the beach's vertical scale explicitly at 1.0f while retaining
+       // Compress only the beach's vertical dimension to 10% while retaining
        // the 42-unit horizontal world footprint.
        val beachHeightScale = 0.10f
        val beachVerticalScale = beachScale * beachHeightScale
@@ -1371,7 +1371,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         -beachCenter[0] * beachScale, beachFloor - 0.50f * avatarWorldScale - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
-       Log.i("RacterAI", "Beach anchored to fixed Ara foot plane: floor=$beachFloor")
+       val transformedBeachMinY = beachFloor - 0.50f * avatarWorldScale
+       Log.i("RacterAI", "Beach vertical placement: avatarFootY=-0.38, beachBoundsMinY=$transformedBeachMinY, sourceMinY=${beachCenter[1] - beachHalf[1]}, verticalScale=$beachVerticalScale")
        Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
        viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
