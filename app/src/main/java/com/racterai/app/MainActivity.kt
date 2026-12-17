@@ -536,9 +536,25 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
       IconButton(onClick = { onStop(); MainActivity.pendingVoiceText = null; MainActivity.pendingVoiceError = null; MainActivity.audioState = "idle"; micAudioState = "idle"; videoMode = false; voiceMode = false; micOn = false; avatarActivity = "idle" }) {
        Icon(Icons.Default.ArrowBack, "Back to chat", tint = MaterialTheme.colorScheme.onSurface)
       }
-      Column(Modifier.weight(1f)) {
-       Text("Ara", color = primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-       Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode • AI companion", color = secondaryText, fontSize = 11.sp)
+      Row(
+       Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { showProfile = true }) },
+       verticalAlignment = Alignment.CenterVertically
+      ) {
+       Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        if (photoUri != null) {
+         AndroidView(factory = { ctx -> android.widget.ImageView(ctx).apply {
+          scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+          setImageURI(Uri.parse(photoUri))
+         } }, update = { it.setImageURI(Uri.parse(photoUri)) }, modifier = Modifier.fillMaxSize())
+        } else {
+         Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(25.dp))
+        }
+       }
+       Spacer(Modifier.width(10.dp))
+       Column {
+        Text(name.ifBlank { "You" }, color = primaryText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode", color = secondaryText, fontSize = 11.sp)
+       }
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
      }
