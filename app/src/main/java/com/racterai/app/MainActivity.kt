@@ -1227,7 +1227,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // These targets are recalibrated after transformToUnitCube() normalizes Ara.
      val closeCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     val closeDistance = 0.75 * avatarWorldScale
+     val closeDistance = 0.88 * avatarWorldScale
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
@@ -1235,7 +1235,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // Periodically move into a true video-call portrait while she is speaking.
      val callCloseCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     val callCloseDistance = 0.42 * avatarWorldScale
+     val callCloseDistance = 0.58 * avatarWorldScale
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
@@ -1362,23 +1362,23 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // At this height, the wide lens distance frames half-legs through head,
        // while the closer distance crops naturally to shoulders and face.
        wideCenter[0] = 0.0
-       wideCenter[1] = -0.34 * avatarWorldScale
+       wideCenter[1] = -0.18 * avatarWorldScale
        wideCenter[2] = 0.0
-       val wideDistance = 2.60 * avatarWorldScale
+       val wideDistance = 3.20 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
-       closeCenter[1] = -0.34 * avatarWorldScale
+       closeCenter[1] = -0.18 * avatarWorldScale
        closeCenter[2] = 0.0
        for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
        // Extra-close: video-call portrait, with face and shoulder line visible.
        callCloseCenter[0] = 0.0
-       callCloseCenter[1] = -0.34 * avatarWorldScale
+       callCloseCenter[1] = -0.18 * avatarWorldScale
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
        // Wide view looks down toward the beach and avatar's feet.
        // Portrait views retain a gentle near-level angle for face framing.
-       val widePitchRadians = Math.toRadians(12.0)
+       val widePitchRadians = Math.toRadians(9.0)
        val portraitPitchRadians = Math.toRadians(-4.0)
        wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
        closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
@@ -1452,10 +1452,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachWidth = (beachHalf[0] * 2f).coerceAtLeast(0.001f)
        val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
        val beachMaxSpan = maxOf(beachWidth, beachDepth)
-       val beachScale = (42.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
+       val beachScale = (32.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
        // Scale the beach's vertical dimension to 50% while retaining
        // the 42-unit horizontal world footprint.
-       val beachHeightScale = 0.70f
+       val beachHeightScale = 0.50f
        val beachVerticalScale = beachScale * beachHeightScale
        // Keep Ara's normalized foot plane fixed at its existing world Y:
        // transformToUnitCube places her root at +0.12 and her feet at -0.38.
@@ -1466,10 +1466,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachFloor = 0.12f * avatarWorldScale - 0.5f * avatarWorldScale
        val beachTransform = floatArrayOf(
         beachScale,0f,0f,0f, 0f,beachVerticalScale,0f,0f, 0f,0f,beachScale,0f,
-        -beachCenter[0] * beachScale, beachFloor - 1.62f * avatarWorldScale - 4.0f - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
+        -beachCenter[0] * beachScale, -1.20f * avatarWorldScale - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
-       val transformedBeachMinY = beachFloor - 1.62f * avatarWorldScale - 4.0f
+       val transformedBeachMinY = -1.20f * avatarWorldScale
        Log.i("RacterAI", "Beach vertical placement: avatarFootY=-1.20, beachBoundsMinY=$transformedBeachMinY, sourceMinY=${beachCenter[1] - beachHalf[1]}, verticalScale=$beachVerticalScale")
        Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
