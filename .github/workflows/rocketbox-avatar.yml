@@ -1,0 +1,58 @@
+name: Integrate Rocketbox Female Adult 08
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rocketbox-avatar.yml"
+      - "scripts/merge-rocketbox.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rocketbox-avatar-integration
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Download Rocketbox Female Adult 08 and female motion pack
+        run: |
+          mkdir -p build/rocketbox app/src/main/assets
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://huggingface.co/datasets/rxr1/rocketbox-avatars-glb/resolve/main/engine/female-adult-08/female-adult-08.glb" \
+            --output build/rocketbox/female-adult-08.glb
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://raw.githubusercontent.com/ch-bas/rocketbox-threejs/main/demo/fixture/animations/rocketbox-anims-female.glb" \
+            --output build/rocketbox/rocketbox-anims-female.glb
+          test "$(head -c 4 build/rocketbox/female-adult-08.glb)" = "glTF"
+          test "$(head -c 4 build/rocketbox/rocketbox-anims-female.glb)" = "glTF"
+      - name: Merge the female Biped motion clips into the avatar GLB
+        run: |
+          node scripts/merge-rocketbox.mjs \
+            build/rocketbox/female-adult-08.glb \
+            build/rocketbox/rocketbox-anims-female.glb \
+            build/rocketbox/ara-rocketbox.glb
+          cp build/rocketbox/ara-rocketbox.glb app/src/main/assets/ara.glb
+          cat > app/src/main/assets/ROCKETBOX_CREDIT.txt <<'EOF'
+          Character: Female_Adult_08 (Microsoft Rocketbox Avatar Library).
+          Source: https://github.com/microsoft/Microsoft-Rocketbox
+          Converted avatar and female animation pack: https://github.com/ch-bas/rocketbox-threejs
+          Avatar dataset: https://huggingface.co/datasets/rxr1/rocketbox-avatars-glb
+          License: MIT. Preserve the original Microsoft Rocketbox copyright and permission notice.
+          EOF
+      - name: Commit integrated Rocketbox avatar
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/ara.glb app/src/main/assets/ROCKETBOX_CREDIT.txt
+          git commit -m "Integrate Rocketbox Female Adult 08 with female motion pack"
+          git push origin HEAD:main
