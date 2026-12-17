@@ -76,11 +76,11 @@ jobs:
           test "${#CLIPS[@]}" -eq 44
           node scripts/combine-rocketbox-motions.mjs "${CLIPS[@]}" build/rocketbox-extra/female-extra-motions.glb
           node scripts/merge-rocketbox.mjs \
-            app/src/main/assets/ara.glb \
+            app/src/main/assets/character.glb \
             build/rocketbox-extra/female-extra-motions.glb \
             build/rocketbox-extra/ara-expanded.glb
-          node scripts/optimize-character.mjs build/rocketbox-extra/ara-expanded.glb build/rocketbox-extra/ara-optimized.glb
-          cp build/rocketbox-extra/ara-optimized.glb app/src/main/assets/ara.glb
+          node scripts/optimize-character.mjs build/rocketbox-extra/ara-expanded.glb build/rocketbox-extra/character-optimized.glb
+          cp build/rocketbox-extra/character-optimized.glb app/src/main/assets/character.glb
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
