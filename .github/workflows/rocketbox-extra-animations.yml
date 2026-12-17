@@ -1,21 +1,6 @@
 name: Add Rocketbox Female Conversation Animations
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/rocketbox-extra-animations.yml"
-      - "scripts/download-rocketbox-extras.mjs"
-      - "scripts/combine-rocketbox-motions.mjs"
-      - "scripts/merge-rocketbox.mjs"
-      - "scripts/optimize-character.mjs"
   workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: rocketbox-extra-animations
-  cancel-in-progress: false
 
 jobs:
   integrate:
