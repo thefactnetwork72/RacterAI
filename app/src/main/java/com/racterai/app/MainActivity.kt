@@ -1267,6 +1267,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val homePropMotions = mutableListOf<HomePropMotion>()
      var rightHandEntity = 0
      var leftHandEntity = 0
+     var headEntity = 0
      val facialMorphHandles = mutableListOf<FacialMorphHandle>()
      val choreographer = android.view.Choreographer.getInstance()
 
@@ -1373,6 +1374,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         node.contains("lefthand") || node.contains("left_hand") || node.contains("hand_l")
        }?.first ?: 0
        Log.i("RacterAI", "Hand grip bones discovered: " + (rightHandEntity != 0) + "/" + (leftHandEntity != 0))
+       headEntity = avatarNames.firstOrNull { (_, node) ->
+        node == "head" || node.endsWith("_head") || node == "head_joint" || node == "neck"
+       }?.first ?: 0
        val headNodes = avatarNames.filter { (_, node) ->
         node == "head" || node.contains("head_") || node.endsWith("_head") || node.contains("neck")
        }.map { (_, node) -> node }.distinct()
@@ -1773,6 +1777,43 @@ val animator = viewer.animator
            val breathingTransform = motion.baseTransform.copyOf()
            breathingTransform[13] += breath
            viewer.engine.transformManager.setTransform(motion.rootInstance, breathingTransform)
+          }
+          // Subtle procedural head attention layered over the authored body clip.
+          // Apply to the discovered head/neck joint only; never rotate the avatar root.
+          // The pose is recalculated from the animator's current joint transform each frame,
+          // preventing cumulative rotation drift.
+          if (headEntity != 0 && !isWalkingToActivity &&
+              actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful", "winking")) {
+           val headManager = viewer.engine.transformManager
+           val headInstance = headManager.getInstance(headEntity)
+           if (headInstance != 0) {
+            val headTransform = headManager.getTransform(headInstance, FloatArray(16))
+            val attentionTime = activityElapsed.toDouble()
+            val listening = actionKey == "listening"
+            val thinking = actionKey == "thinking"
+            val speaking = actionKey == "speaking" || isSpeakingAction
+            val yaw = (kotlin.math.sin(attentionTime * 0.73) * 0.035 +
+             kotlin.math.sin(attentionTime * 0.29 + 1.4) * 0.018 +
+             if (thinking) 0.055 else 0.0).toFloat()
+            val pitch = (kotlin.math.sin(attentionTime * 0.51 + 0.8) * 0.018 +
+             if (listening) -0.035 else if (speaking) 0.012 else 0.0).toFloat()
+            val cy = kotlin.math.cos(yaw); val sy = kotlin.math.sin(yaw)
+            val cx = kotlin.math.cos(pitch); val sx = kotlin.math.sin(pitch)
+            // R = yaw(Y) * pitch(X), multiplied into the joint's existing basis.
+            val r00 = cy; val r01 = sy * sx; val r02 = sy * cx
+            val r10 = 0f; val r11 = cx; val r12 = -sx
+            val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
+            for (column in 0..2) {
+             val offset = column * 4
+             val x = headTransform[offset]
+             val y = headTransform[offset + 1]
+             val z = headTransform[offset + 2]
+             headTransform[offset] = r00 * x + r01 * y + r02 * z
+             headTransform[offset + 1] = r10 * x + r11 * y + r12 * z
+             headTransform[offset + 2] = r20 * x + r21 * y + r22 * z
+            }
+            headManager.setTransform(headInstance, headTransform)
+           }
           }
           animator.updateBoneMatrices()
         }
