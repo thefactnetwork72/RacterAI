@@ -84,7 +84,7 @@ for (let i = 0; i < (motions.json.buffers ?? []).length; i++) {
   // without a URI; it is not necessarily buffers[0].
   if (!descriptor.uri) {
     if (embeddedBinAssigned) {
-      throw new Error(`Motion GLB has multiple URI-less buffers; descriptors=${JSON.stringify(motions.json.buffers)}, embeddedBinBytes=${motions.bin.length}`);
+      throw new Error(`Motion GLB buffer layout: descriptors=${JSON.stringify(motions.json.buffers)}, embeddedBinBytes=${motions.bin.length}, buffer1Views=${JSON.stringify((motions.json.bufferViews ?? []).filter(v => v.buffer === 1))}`);
     }
     payload = motions.bin;
     embeddedBinAssigned = true;
