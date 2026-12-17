@@ -1296,10 +1296,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        for (skinIndex in 0 until rigInstance.skinCount) {
         rigInstance.getJointsAt(skinIndex).forEach { jointEntity ->
          val jointName = loadedAsset.getName(jointEntity)?.lowercase(Locale.ROOT).orEmpty()
-         if (jointName.contains("eye") &&
-             (jointName.contains("left") || jointName.contains("right") ||
-              jointName.endsWith("_l") || jointName.endsWith("_r") ||
-              jointName.contains("eye_l") || jointName.contains("eye_r"))) {
+         // Exporters use different eye-bone conventions: LeftEye, eye.L,
+         // Eye_Left, L_Eye, etc. Normalize punctuation before matching.
+         val normalizedJointName = jointName.filter { it.isLetterOrDigit() }
+         val isLeftEye = normalizedJointName.contains("lefteye") ||
+          normalizedJointName.contains("eyeleft") || normalizedJointName.contains("eyel")
+         val isRightEye = normalizedJointName.contains("righteye") ||
+          normalizedJointName.contains("eyeright") || normalizedJointName.contains("eyer")
+         if (normalizedJointName.contains("eye") && (isLeftEye || isRightEye)) {
           if (!eyeJointEntities.contains(jointEntity)) eyeJointEntities.add(jointEntity)
          }
         }
@@ -1836,10 +1840,13 @@ val animator = viewer.animator
               actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful", "winking")) {
            val eyeManager = viewer.engine.transformManager
            val gazeTime = activityElapsed.toDouble()
-           val gazeX = (kotlin.math.sin(gazeTime * 0.41 + 0.7) * 0.018 +
+           // Slow eye-contact drift plus brief, smooth side glances. Keep the
+           // angles small enough to stay inside the eye sockets and avoid jitter.
+           val gazeX = (kotlin.math.sin(gazeTime * 0.34 + 0.7) * 0.040 +
+            kotlin.math.sin(gazeTime * 1.17 + 1.9) * 0.010 +
             if (actionKey == "listening") 0.012 else 0.0).toFloat()
-           val gazeY = (kotlin.math.sin(gazeTime * 0.63) * 0.022 +
-            if (actionKey == "thinking") 0.014 else 0.0).toFloat()
+           val gazeY = (kotlin.math.sin(gazeTime * 0.47 + 0.3) * 0.026 +
+            if (actionKey == "thinking") 0.012 else 0.0).toFloat()
            val cy = kotlin.math.cos(gazeY); val sy = kotlin.math.sin(gazeY)
            val cx = kotlin.math.cos(gazeX); val sx = kotlin.math.sin(gazeX)
            val r00 = cy; val r01 = sy * sx; val r02 = sy * cx
