@@ -44,6 +44,29 @@ jobs:
           curl --fail --location --retry 4 \
             "https://raw.githubusercontent.com/ch-bas/rocketbox-threejs/a50fabd893809810970ff769b50ee023ac4d7952/pipeline/convert-anim.py" \
             --output build/rocketbox-extra/convert-anim.py
+          # Keep every converted rig/object and pose-bone scale at 1.0f.
+          # Also enable Blender's animation-key reduction to avoid redundant samples.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("build/rocketbox-extra/convert-anim.py")
+          source = path.read_text()
+          source = source.replace("export_optimize_animation_size=False,", "export_optimize_animation_size=True,")
+          anchor = "    pts, feet = pelvis_path(dst, lo, hi)\n    export(args.output)"
+          replacement = (
+              "    pts, feet = pelvis_path(dst, lo, hi)\n"
+              "    dst.scale = (1.0, 1.0, 1.0)\n"
+              "    for bone in dst.pose.bones:\n"
+              "        bone.scale = (1.0, 1.0, 1.0)\n"
+              "    export(args.output)"
+          )
+          if anchor not in source:
+              raise SystemExit("Could not locate animation export scale-normalization point")
+          source = source.replace(anchor, replacement)
+          if "export_optimize_animation_size=True," not in source:
+              raise SystemExit("Could not enable animation size optimization")
+          path.write_text(source)
+          print("Patched converter: object/pose scale=1.0f; animation key optimization enabled")
+          PY
       - name: Retarget each extra clip to the Rocketbox Biped reference rig
         run: |
           mkdir -p build/rocketbox-extra/converted
