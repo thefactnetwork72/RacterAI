@@ -312,7 +312,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  var avatarActivity by remember { mutableStateOf("idle") }
  var conversationActivity by remember { mutableStateOf("idle") }
  var conversationPosture by remember { mutableStateOf("standing") }
- var lastSpontaneousActivity by remember { mutableStateOf("beach_walk") }
+ var lastSpontaneousActivity by remember { mutableStateOf("teasing") }
  var chat by remember {
   mutableStateOf(runCatching {
    val saved = JSONArray(prefs.getString("chat_history", "[]") ?: "[]")
@@ -365,9 +365,9 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // The user's actual request is the source of truth for physical actions.
    // Do not trigger an unrelated animation just because Ara mentions an activity
    // while explaining something in her generated reply.
-   val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table", "beach_walk", "beach_relaxing", "beach_volleyball", "beach_picnic", "beach_sunset")
+   val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table")
    when (behavior.activity) {
-    "sitting", "relaxing", "reading", "beach_relaxing", "beach_picnic" -> conversationPosture = "sitting"
+    "sitting", "relaxing", "reading" -> conversationPosture = "sitting"
     "getting_up", "standing" -> conversationPosture = "standing"
     "lying_down", "sleeping" -> conversationPosture = "lying"
    }
@@ -432,7 +432,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   var spontaneousUntilNanos = 0L
   // During microphone input, keep Ara lively with only the requested
   // listening-time trio. Never interrupt TTS output or a user-requested action.
-  val liveActivities = listOf("beach_walk", "teasing", "playful")
+  val liveActivities = listOf("teasing", "playful", "winking")
   while (true) {
    val nowNanos = System.nanoTime()
    val liveCallActive = (videoMode || voiceMode) && micOn && !busy
@@ -441,7 +441,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    if (liveCallActive && isActuallyListening &&
        (neutralConversationState || spontaneousUntilNanos != 0L)) {
     if (spontaneousUntilNanos == 0L && nowNanos >= nextSpontaneousAtNanos) {
-     val nextAction = liveActivities.filter { it != lastSpontaneousActivity }.randomOrNull() ?: "beach_walk"
+     val nextAction = liveActivities.filter { it != lastSpontaneousActivity }.randomOrNull() ?: "teasing"
      conversationActivity = nextAction
      avatarActivity = nextAction
      lastSpontaneousActivity = nextAction
@@ -836,11 +836,6 @@ private fun homeActivityOffset(activity: String): FloatArray {
   "cleaning" -> floatArrayOf(1.25f, 0f, 0.45f)
   "laundry" -> floatArrayOf(-1.15f, 0f, 1.05f)
   "gardening" -> floatArrayOf(-3.0f, 0f, 0.15f)
-  "beach_walk" -> floatArrayOf(0f, 0f, -3f)
-  "beach_relaxing" -> floatArrayOf(9f, 0f, -7f)
-  "beach_volleyball" -> floatArrayOf(-9f, 0f, -6f)
-  "beach_picnic" -> floatArrayOf(7f, 0f, -12f)
-  "beach_sunset" -> floatArrayOf(-7f, 0f, -13f)
   "reading" -> floatArrayOf(1.55f, 0f, 0.75f)
   "relaxing" -> floatArrayOf(1.7f, 0f, 0.05f)
   else -> floatArrayOf(0f, 0f, 0f)
@@ -851,7 +846,6 @@ private fun isHomeActivity(activity: String): Boolean =
  activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT)) in setOf(
   "cooking", "making_tea", "serving", "washing_dishes", "cleaning",
   "laundry", "gardening", "reading", "relaxing", "setting_table",
-  "beach_walk", "beach_relaxing", "beach_volleyball", "beach_picnic", "beach_sunset",
   "teasing", "playful", "winking", "hair_flip", "dancing", "posing"
  )
 
@@ -886,11 +880,6 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  // First inspect Ara's generated reply. This makes the character act on what
  // the AI is actually saying, even when the user's wording is not an activity command.
  val answerActivity = when {
-  listOf("walking on the beach", "beach walk", "strolling by the sea", "shoreline", "समुद्र किनारे टहल", "समुद्र तट पर चल").any { combined.contains(it) } -> "beach_walk"
-  listOf("relaxing on the beach", "sunbathing", "lying on the beach", "समुद्र किनारे आराम", "बीच पर आराम").any { combined.contains(it) } -> "beach_relaxing"
-  listOf("beach volleyball", "playing volleyball", "वॉलीबॉल").any { combined.contains(it) } -> "beach_volleyball"
-  listOf("beach picnic", "having a picnic", "समुद्र किनारे पिकनिक").any { combined.contains(it) } -> "beach_picnic"
-  listOf("watching the sunset", "beach sunset", "sunset by the sea", "समुद्र का सूर्यास्त", "सूर्यास्त देख").any { combined.contains(it) } -> "beach_sunset"
   listOf("cooking", "cook", "prepare food", "making food", "chopping", "stirring", "खाना बना", "खाना पका", "सब्जी काट", "रसोई").any { combined.contains(it) } -> "cooking"
   listOf("making tea", "make tea", "brewing tea", "pouring tea", "coffee", "chai", "चाय बना", "चाय डाल", "कॉफी").any { combined.contains(it) } -> "making_tea"
   listOf("serving food", "serve the food", "bringing the food", "serving dinner", "परोस", "खाना लगा").any { combined.contains(it) } -> "serving"
@@ -942,11 +931,6 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  val homelyActivity = when {
   listOf("stop that activity", "stop doing that", "stop cooking", "stop cleaning", "stop it", "come back", "bas karo", "ruk jao", "रुक जाओ", "बस करो", "अभी बंद करो", "काम बंद करो").any { user.contains(it) } -> "idle"
   answerActivity != null -> answerActivity
-  listOf("walk on the beach", "beach walk", "take a walk by the sea", "समुद्र किनारे टहलो", "बीच पर चलो", "समुद्र तट पर चलो").any { user.contains(it) } -> "beach_walk"
-  listOf("relax on the beach", "sunbathe", "lie on the beach", "समुद्र किनारे आराम करो", "बीच पर आराम करो").any { user.contains(it) } -> "beach_relaxing"
-  listOf("play beach volleyball", "play volleyball", "वॉलीबॉल खेलो").any { user.contains(it) } -> "beach_volleyball"
-  listOf("beach picnic", "picnic by the sea", "समुद्र किनारे पिकनिक").any { user.contains(it) } -> "beach_picnic"
-  listOf("watch the sunset", "watch sunset by the sea", "समुद्र का सूर्यास्त देखो").any { user.contains(it) } -> "beach_sunset"
   listOf("tease me", "tease me a little", "playfully tease", "be cheeky", "be mischievous", "flirt with me", "make me blush", "wink at me", "chhedo", "chhed chhad", "shararat karo", "thoda tang karo", "nakhre dikhao", "मुझे छेड़ो", "थोड़ा छेड़ो", "शरारत करो", "मस्ती करो", "आंख मारो", "आँख मारो", "नखरे दिखाओ").any { user.contains(it) } -> "teasing"
   listOf("be playful", "act playful", "let's play", "lets play", "play around", "dance for me", "dance with me", "pose for me", "मस्ती करो", "खेलो मेरे साथ", "नाचो", "डांस करो", "पोज़ दो").any { user.contains(it) } -> "playful"
   listOf("cooking", "cook ", "cook for", "let's cook", "lets cook", "make dinner", "make breakfast", "make lunch", "help me cook", "prepare food", "making food", "khana banana", "khana banao", "khana bana do", "खाना बनाना", "खाना बना", "खाना पकाओ", "रसोई", "सब्जी काट").any { user.contains(it) } -> "cooking"
@@ -1141,9 +1125,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
     surface.setZOrderOnTop(true)
     surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
     surface.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-    // Remove any beach-world GLB cached by older app versions.
-    File(ctx.cacheDir, "racterai-low-poly-beach-scene.glb").delete()
-    File(ctx.cacheDir, "racterai-low-poly-beach-scene.glb.part").delete()
     var createdViewer: ModelViewer? = null
     var homeAvatarMotion: HomeAvatarMotion? = null
     surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
@@ -1167,7 +1148,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      viewer.scene.skybox = null
 
      // Character-only scene: provide a real directional key light.
-     // Removing the beach/environment also removed its illumination; PBR GLB
      // materials otherwise render nearly black in an empty Filament scene.
      val characterKeyLight = EntityManager.get().create()
      LightManager.Builder(LightManager.Type.DIRECTIONAL)
@@ -1248,20 +1228,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var homeMotionCurrent = floatArrayOf(0f, 0f, 0f)
      var homeMotionStartNanos = 0L
      var homeMotionActive = false
-     // A compact, continuous promenade loop keeps Ara on the visible beach
-     // while the scenery scrolls smoothly around her like a third-person game.
-     // Shorter waypoints avoid racing across the 42 m world in a few seconds.
-     val beachWalkRoute = listOf(
-      floatArrayOf(0f, 0f, -3f),
-      floatArrayOf(-2.5f, 0f, -5f),
-      floatArrayOf(-5f, 0f, -3f),
-      floatArrayOf(-4f, 0f, 0f),
-      floatArrayOf(-1f, 0f, 2f),
-      floatArrayOf(2.5f, 0f, 0f),
-      floatArrayOf(4f, 0f, -3f),
-      floatArrayOf(2f, 0f, -5f)
-     )
-     var beachWalkWaypointIndex = 0
      val homePropMotions = mutableListOf<HomePropMotion>()
      var rightHandEntity = 0
      var leftHandEntity = 0
@@ -1353,7 +1319,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        callCloseCenter[1] = -0.18 * avatarWorldScale
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       // Wide view looks down toward the beach and avatar's feet.
        // Portrait views retain a gentle near-level angle for face framing.
        val widePitchRadians = Math.toRadians(5.0)
        val portraitPitchRadians = Math.toRadians(-4.0)
@@ -1419,15 +1384,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          homeMotionStartNanos = frameTimeNanos
          homeMotionActive = true
         }
-        // While beach_walk remains active, keep selecting new waypoints after each
-        // segment so the beach continues to scroll past Ara like a game level.
-        if (destinationKey == "beach_walk" && !homeMotionActive) {
-         beachWalkWaypointIndex = (beachWalkWaypointIndex + 1) % beachWalkRoute.size
-         homeMotionFrom = homeMotionCurrent.copyOf()
-         homeMotionTo = beachWalkRoute[beachWalkWaypointIndex].copyOf()
-         homeMotionStartNanos = frameTimeNanos
-         homeMotionActive = true
-        }
         val motionDeltaX = homeMotionTo[0] - homeMotionFrom[0]
         val motionDeltaY = homeMotionTo[1] - homeMotionFrom[1]
         val motionDeltaZ = homeMotionTo[2] - homeMotionFrom[2]
@@ -1436,8 +1392,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         )
         if (homeMotionActive) {
          // Keep a steady walking pace for longer activity changes.
-         val segmentSeconds = if (destinationKey == "beach_walk") 5.2
-          else (motionDistance / 1.35f).coerceIn(1.8f, 7.5f).toDouble()
+         val segmentSeconds = (motionDistance / 1.35f).coerceIn(1.8f, 7.5f).toDouble()
          val travel = ((frameTimeNanos - homeMotionStartNanos) / (segmentSeconds * 1_000_000_000.0)).toFloat().coerceIn(0f, 1f)
          val easedTravel = travel * travel * (3f - 2f * travel)
          homeMotionCurrent = FloatArray(3) { axis ->
@@ -1482,11 +1437,6 @@ val animator = viewer.animator
            "explaining" -> listOf("explain", "gesture", "point", "present", "talk", "speak")
            "reacting" -> listOf("surpris", "react", "astonish", "talk", "speak")
            "speaking" -> listOf("talk", "speak", "conversation")
-           "beach_walk" -> listOf("walk", "walking", "locomotion", "move", "stroll")
-           "beach_relaxing" -> listOf("relax", "rest", "sit", "lie", "sunbathe", "idle")
-           "beach_volleyball" -> listOf("volleyball", "sport", "jump", "throw", "hit", "cheer", "dance")
-           "beach_picnic" -> listOf("picnic", "sit", "eat", "serve", "relax")
-           "beach_sunset" -> listOf("look", "watch", "point", "stand", "idle")
            "cooking" -> listOf("cook", "cooking", "kitchen", "prepare", "stir", "chop")
            "making_tea" -> listOf("tea", "coffee", "pour", "kettle", "cup", "serve")
            "serving" -> listOf("serve", "serving", "tray", "food", "plate", "carry")
@@ -1622,9 +1572,9 @@ val animator = viewer.animator
            else -> emptyList()
           }
           // Preserve seated/lying poses during speech and listening instead of overriding them with standing gestures.
-          val postureLocked = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
+          val postureLocked = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping")
           val postureKeywords = when (actionKey) {
-           "sitting", "relaxing", "reading", "beach_relaxing", "beach_picnic" -> listOf("sitting", "sit", "seated", "sofa", "chair", "rest", "relax")
+           "sitting", "relaxing", "reading" -> listOf("sitting", "sit", "seated", "sofa", "chair", "rest", "relax")
            "lying_down", "sleeping" -> listOf("lying", "lie", "sleep", "rest", "nap")
            else -> emptyList()
           }
@@ -1724,7 +1674,7 @@ val animator = viewer.animator
           if (selectedAnimation < 0) selectedAnimation = neutralIdle
           if (selectedAnimation >= 0) {
            val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-           val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
+           val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping")
            // Start each newly selected authored clip at its first frame rather
            // than entering it midway through the global activity clock.
            if (selectedAnimation != lastAppliedAnimation) {
