@@ -64,3 +64,18 @@ jobs:
           git add app/src/main/assets/ara.glb app/src/main/assets/ROCKETBOX_CREDIT.txt
           git commit -m "Integrate Rocketbox Female Adult 08 with female motion pack"
           git push origin HEAD:main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build APK with the replacement Rocketbox character
+        run: gradle :app:assembleDebug
+      - name: Upload replacement-character APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RacterAI-Rocketbox-Female-Adult-08
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
