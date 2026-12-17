@@ -357,8 +357,9 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val answer = askCohere(apiKey, personality, language, history, videoMode || voiceMode)
    chat = chat + ("Ara" to answer)
    val behavior = deriveConversationBehavior(message, answer)
-   // Priority: what Ara's generated reply is about > the user's explicit request >
-   // a light random homely action when the conversation gives no activity cue.
+   // The user's actual request is the source of truth for physical actions.
+   // Do not trigger an unrelated animation just because Ara mentions an activity
+   // while explaining something in her generated reply.
    val homeActivities = listOf("cooking", "making_tea", "serving", "washing_dishes", "cleaning", "laundry", "gardening", "reading", "relaxing", "setting_table", "beach_walk", "beach_relaxing", "beach_volleyball", "beach_picnic", "beach_sunset")
    when (behavior.activity) {
     "sitting", "relaxing", "reading", "beach_relaxing", "beach_picnic" -> conversationPosture = "sitting"
@@ -909,7 +910,9 @@ private data class ConversationBehavior(val activity: String, val expression: St
 private fun deriveConversationBehavior(userMessage: String, reply: String): ConversationBehavior {
  val user = userMessage.lowercase(Locale.ROOT)
  val answer = reply.lowercase(Locale.ROOT)
- val combined = "$user $answer"
+ // Physical actions must be explicitly requested by the user. Scanning the
+ // generated reply caused false positives (e.g. an explanation mentioning walking).
+ val combined = user
  val sadUser = listOf("sad", "upset", "lonely", "depressed", "dukhi", "udaas", "pareshan", "दुखी", "उदास", "अकेला", "परेशान", "रो रहा", "रो रही").any { user.contains(it) }
  val laughing = listOf("haha", "hahaha", "lol", "😂", "🤣", "joke", "funny", "हँसी", "मजाक", "मज़ाक", "हंस").any { combined.contains(it) }
  val greeting = listOf("hello", "hi ", "hey", "good morning", "good evening", "namaste", "नमस्ते", "सुप्रभात", "कैसी हो", "कैसे हो").any { user.contains(it) }
@@ -1653,12 +1656,15 @@ val animator = viewer.animator
            // selectedAnimation=-1 preserves the previous gesture's last bone pose,
            // which can leave both hands raised throughout the listening screen.
            selectedAnimation = neutralIdle
-          } else if (actionKey == "speaking") {
-           // Gesture only while Ara is speaking; never trigger it just because
-           // the live video session has opened and the microphone is listening.
+          } else if (actionKey == "speaking" || (isSpeakingAction && !postureLocked && !isWalkingToActivity)) {
+           // Add a brief authored conversational gesture during actual TTS output,
+           // including when Ara is simultaneously doing a requested activity.
+           // Keep walking and seated/lying actions intact; listening never enters here.
            val talkGesture = if (isSpeakingAction) findTalkingGestureClip() else -1
-           val gestureWindow = activityElapsed % 3.8f
-           selectedAnimation = if (talkGesture >= 0 && gestureWindow in 2.55f..3.55f) talkGesture else neutralIdle
+           val gestureWindow = activityElapsed % 5.2f
+           selectedAnimation = if (talkGesture >= 0 && gestureWindow in 3.65f..4.55f) talkGesture else {
+            if (actionKey == "speaking") neutralIdle else selectedAnimation
+           }
           }
           // Never fall back to animation zero: it may be a permanent raised-hand pose.
           if (selectedAnimation < 0) selectedAnimation = neutralIdle
