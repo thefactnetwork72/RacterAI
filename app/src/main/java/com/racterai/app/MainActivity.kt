@@ -1695,12 +1695,11 @@ val animator = viewer.animator
         if (isSpeakingNow && !wasSpeaking) speechStartNanos = frameTimeNanos
         if (!isSpeakingNow) speechStartNanos = 0L
         wasSpeaking = isSpeakingNow
-        // Every 8.5 seconds of speech, briefly push into a face-and-shoulders portrait.
-        val speechElapsedSeconds = if (speechStartNanos == 0L) 0.0
-         else (frameTimeNanos - speechStartNanos) / 1_000_000_000.0
-        val callClosePhase = speechElapsedSeconds % 8.5
-        val wantsCallClose = isSpeakingNow && callClosePhase < 1.8
-        val wantsCloseCamera = isSpeakingNow
+        // Keep a consistent face-and-shoulders close-up for the full speaking turn.
+        // The existing 850 ms eased camera transition moves in on speech start
+        // and returns to the untouched wide framing when speech ends.
+        val wantsCallClose = isSpeakingNow
+        val wantsCloseCamera = false
         // Hard-lock the camera's world translation to the avatar root every frame.
         // The avatar itself already moves with eased interpolation, so a second
         // camera lag causes her to drift out of frame and then appear again.
