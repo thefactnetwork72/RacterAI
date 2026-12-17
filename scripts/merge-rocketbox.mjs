@@ -76,12 +76,19 @@ const accessorOffset = model.json.accessors?.length ?? 0;
 const sourceBuffers = [];
 const sourceBufferOffsets = [];
 let sourceByteLength = 0;
+let embeddedBinAssigned = false;
 for (let i = 0; i < (motions.json.buffers ?? []).length; i++) {
   const descriptor = motions.json.buffers[i];
   let payload;
-  if (i === 0 && !descriptor.uri) {
+  // In GLB 2.0 the embedded BIN chunk belongs to the buffer descriptor
+  // without a URI; it is not necessarily buffers[0].
+  if (!descriptor.uri) {
+    if (embeddedBinAssigned) {
+      throw new Error(`Motion GLB has multiple URI-less buffers; cannot identify BIN ownership (buffer ${i})`);
+    }
     payload = motions.bin;
-  } else if (descriptor.uri?.startsWith("data:")) {
+    embeddedBinAssigned = true;
+  } else if (descriptor.uri.startsWith("data:")) {
     const comma = descriptor.uri.indexOf(",");
     if (comma < 0) throw new Error(`Invalid data URI for motion buffer ${i}`);
     const metadata = descriptor.uri.slice(0, comma);
