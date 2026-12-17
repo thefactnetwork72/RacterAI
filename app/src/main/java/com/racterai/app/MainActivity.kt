@@ -1357,7 +1357,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachScale = (42.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
        // Compress only the beach's vertical dimension to 10% while retaining
        // the 42-unit horizontal world footprint.
-       val beachHeightScale = 0.10f
+       val beachHeightScale = 0.20f
        val beachVerticalScale = beachScale * beachHeightScale
        // Keep Ara's normalized foot plane fixed at its existing world Y:
        // transformToUnitCube places her root at +0.12 and her feet at -0.38.
