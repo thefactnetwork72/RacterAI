@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.google.android.filament.Camera
 import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
 import com.google.android.filament.LightManager
@@ -1184,7 +1185,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // These targets are recalibrated after transformToUnitCube() normalizes Ara.
      val closeCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     val closeDistance = 0.76 * avatarWorldScale
+     var closeDistance = 0.76 * avatarWorldScale
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
@@ -1192,7 +1193,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      )
      // Periodically move into a true video-call portrait while she is speaking.
      val callCloseCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     val callCloseDistance = 0.54 * avatarWorldScale
+     var callCloseDistance = 0.54 * avatarWorldScale
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
@@ -1298,6 +1299,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         Log.i("RacterAI", "Ara animation clips: " + clipNames.joinToString(" | "))
        }
        viewer.transformToUnitCube()
+        val validatedRenderableCount = loadedAsset.entities.count { entity ->
+         viewer.engine.renderableManager.getInstance(entity) != 0
+        }
+        require(validatedRenderableCount > 0) { "character.glb loaded but contains no renderable meshes" }
+        Log.i("RacterAI", "Validated character renderables: " + validatedRenderableCount)
        // Calibrate all camera presets only AFTER the avatar has been normalized.
        // ModelViewer's pre-load camera is not a reliable full-body framing and
        // the normalized Ara model spans roughly one world unit in height.
@@ -1307,7 +1313,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[0] = 0.0
        wideCenter[1] = -0.18 * avatarWorldScale
        wideCenter[2] = 0.0
-       val wideDistance = 2.05 * avatarWorldScale
+       var wideDistance = 2.05 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
@@ -1325,6 +1331,33 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
        closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
        callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
+      var lastCameraWidth = 0
+      var lastCameraHeight = 0
+      fun updateAutomaticCameraFraming() {
+       val width = surface.width.coerceAtLeast(1)
+       val height = surface.height.coerceAtLeast(1)
+       if (width == lastCameraWidth && height == lastCameraHeight) return
+       lastCameraWidth = width
+       lastCameraHeight = height
+       val aspect = width.toDouble() / height.toDouble()
+       val fovDegrees = 35.0
+       camera.setProjection(fovDegrees, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
+       val halfFovTangent = kotlin.math.tan(Math.toRadians(fovDegrees / 2.0))
+       val verticalFit = 0.62 / halfFovTangent
+       val horizontalFit = (0.36 / aspect) / halfFovTangent
+       wideDistance = maxOf(verticalFit, horizontalFit, 1.65) * avatarWorldScale
+       closeDistance = maxOf(0.82, wideDistance * 0.43) * avatarWorldScale
+       callCloseDistance = maxOf(0.64, wideDistance * 0.31) * avatarWorldScale
+       for (axis in 0..2) {
+        wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
+        closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
+        callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
+       }
+       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
+       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
+       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
+       Log.i("RacterAI", "Automatic camera framing " + width + "x" + height + " wide=" + wideDistance)
+      }
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
@@ -1374,6 +1407,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       override fun doFrame(frameTimeNanos: Long) {
        if (!surface.isAttachedToWindow) return
        try {
+        updateAutomaticCameraFraming()
         val activityKey = currentActivity.lowercase(Locale.ROOT)
         val actionKey = activityKey.substringAfter("speaking_", activityKey)
         val destinationKey = if (isHomeActivity(actionKey)) actionKey else "idle"
@@ -1400,7 +1434,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          }
          val motion = homeAvatarMotion
          if (motion != null) {
-         viewer.engine.transformManager.setTransform(motion.rootInstance, motion.baseTransform)
+          val movedTransform = motion.baseTransform.copyOf()
+          movedTransform[12] += homeMotionCurrent[0]
+          movedTransform[13] += homeMotionCurrent[1]
+          movedTransform[14] += homeMotionCurrent[2]
+          viewer.engine.transformManager.setTransform(motion.rootInstance, movedTransform)
          }
          if (travel >= 1f) homeMotionActive = false
         }
