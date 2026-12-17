@@ -1,0 +1,92 @@
+name: Add Rocketbox Female Conversation Animations
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rocketbox-extra-animations.yml"
+      - "scripts/download-rocketbox-extras.mjs"
+      - "scripts/combine-rocketbox-motions.mjs"
+      - "scripts/merge-rocketbox.mjs"
+      - "app/src/main/java/com/racterai/app/MainActivity.kt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rocketbox-extra-animations
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download and verify additional MIT Rocketbox animation sources
+        run: node scripts/download-rocketbox-extras.mjs
+      - name: Install Blender 4.2.3
+        run: |
+          mkdir -p build/blender
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz" \
+            --output build/blender/blender.tar.xz
+          tar -xJf build/blender/blender.tar.xz -C build/blender
+          echo "BLENDER=$PWD/build/blender/blender-4.2.3-linux-x64/blender" >> "$GITHUB_ENV"
+          "$PWD/build/blender/blender-4.2.3-linux-x64/blender" --version | head -n 2
+      - name: Fetch pinned Rocketbox FBX to glTF conversion pipeline
+        run: |
+          curl --fail --location --retry 4 \
+            "https://raw.githubusercontent.com/ch-bas/rocketbox-threejs/a50fabd893809810970ff769b50ee023ac4d7952/pipeline/convert-anim.py" \
+            --output build/rocketbox-extra/convert-anim.py
+      - name: Retarget each extra clip to the Rocketbox Biped reference rig
+        run: |
+          mkdir -p build/rocketbox-extra/converted
+          for source in build/rocketbox-extra/fbx/*.fbx; do
+            if [ "$(basename "$source")" = "Female_Adult_01.fbx" ]; then
+              continue
+            fi
+            clip="$(basename "$source" .fbx)"
+            "$BLENDER" -b --factory-startup \
+              -P build/rocketbox-extra/convert-anim.py -- \
+              --input "$source" \
+              --rig build/rocketbox-extra/fbx/Female_Adult_01.fbx \
+              --name "$clip" \
+              --output "build/rocketbox-extra/converted/$clip.glb" \
+              --report "build/rocketbox-extra/converted/$clip.json"
+          done
+      - name: Combine and merge all additional clips into Female Adult 08
+        run: |
+          mapfile -t CLIPS < <(find build/rocketbox-extra/converted -maxdepth 1 -type f -name '*.glb' | sort)
+          test "${#CLIPS[@]}" -eq 44
+          node scripts/combine-rocketbox-motions.mjs "${CLIPS[@]}" build/rocketbox-extra/female-extra-motions.glb
+          node scripts/merge-rocketbox.mjs \
+            app/src/main/assets/ara.glb \
+            build/rocketbox-extra/female-extra-motions.glb \
+            build/rocketbox-extra/ara-expanded.glb
+          cp build/rocketbox-extra/ara-expanded.glb app/src/main/assets/ara.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/ara.glb
+          git commit -m "Add 44 Rocketbox female conversation and activity animations"
+          git push origin HEAD:main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build APK with expanded Rocketbox animation set
+        run: gradle :app:assembleDebug
+      - name: Upload expanded-animation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RacterAI-Rocketbox-Female-Adult-08-Expanded-Animations
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
