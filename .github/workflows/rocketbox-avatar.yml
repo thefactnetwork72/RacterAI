@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install glTF meshopt decoder
+        run: npm install --no-save @gltf-transform/core @gltf-transform/extensions meshoptimizer
       - name: Download official Rocketbox converted avatar and animation archives
         run: |
           mkdir -p build/rocketbox/avatar build/rocketbox/motions app/src/main/assets
@@ -43,6 +45,12 @@ jobs:
           test "$(head -c 4 "$MOTIONS")" = "glTF"
           echo "ROCKETBOX_AVATAR=$AVATAR" >> "$GITHUB_ENV"
           echo "ROCKETBOX_MOTIONS=$MOTIONS" >> "$GITHUB_ENV"
+      - name: Decode meshopt-compressed animation buffers for Android Filament
+        run: |
+          node scripts/decompress-meshopt.mjs \
+            "$ROCKETBOX_MOTIONS" \
+            build/rocketbox/motions/rocketbox-anims-female.uncompressed.glb
+          echo "ROCKETBOX_MOTIONS=build/rocketbox/motions/rocketbox-anims-female.uncompressed.glb" >> "$GITHUB_ENV"
       - name: Merge the full female Biped motion set into Female Adult 08
         run: |
           node scripts/merge-rocketbox.mjs \
