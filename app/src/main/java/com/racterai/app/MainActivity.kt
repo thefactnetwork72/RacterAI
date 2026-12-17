@@ -365,7 +365,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
     "getting_up", "standing" -> conversationPosture = "standing"
     "lying_down", "sleeping" -> conversationPosture = "lying"
    }
-   val spontaneousActivity = if ((videoMode || voiceMode) && kotlin.random.Random.nextInt(100) < 35) homeActivities.filter { it != lastSpontaneousActivity && it != behavior.activity }.randomOrNull() else null
+   // Only user/chatbot-context actions; no unrelated random activity.
+   val spontaneousActivity: String? = null
    val selectedActivity = when {
     behavior.activity in homeActivities -> behavior.activity
     behavior.activity in setOf("sitting", "getting_up", "lying_down", "sleeping", "reading", "relaxing") -> behavior.activity
@@ -432,7 +433,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    val nowNanos = System.nanoTime()
    val liveCallActive = (videoMode || voiceMode) && micOn && !busy
    val neutralConversationState = conversationActivity in setOf("idle", "speaking", "listening")
-   if (liveCallActive && MainActivity.audioState in setOf("input", "output", "idle") &&
+   if (false && liveCallActive && MainActivity.audioState in setOf("input", "output", "idle") &&
        (neutralConversationState || spontaneousUntilNanos != 0L)) {
     if (spontaneousUntilNanos == 0L && nowNanos >= nextSpontaneousAtNanos) {
      val nextAction = liveActivities.filter { it != lastSpontaneousActivity }.randomOrNull() ?: "playful"
@@ -1606,6 +1607,14 @@ val animator = viewer.animator
            val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
            terms.any { name.contains(it) }
           } ?: -1
+          fun findNeutralIdleClip(): Int {
+           val idleTerms = listOf("idle", "stand", "rest", "neutral")
+           val unwanted = listOf("wave", "gesture", "talk", "speak", "raise", "hand", "point", "greet", "phone")
+           return (0 until animator.animationCount).firstOrNull { index ->
+            val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
+            idleTerms.any { name.contains(it) } && unwanted.none { name.contains(it) }
+           } ?: findClip(listOf("idle", "stand", "rest"))
+          }
           var selectedAnimation = -1
           if (!isWalkingToActivity && postureLocked) selectedAnimation = findClip(postureKeywords)
           if (selectedAnimation < 0 && !isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) selectedAnimation = findClip(taskPhaseKeywords[phase])
@@ -1613,11 +1622,13 @@ val animator = viewer.animator
           // If this model has no clip for the requested action, return to a named
           // idle/standing clip instead of blindly replaying animation zero.
           if (selectedAnimation < 0) {
-           selectedAnimation = findClip(listOf("idle", "stand", "rest")).takeIf { it >= 0 } ?: 0
+           selectedAnimation = findNeutralIdleClip().takeIf { it >= 0 } ?: 0
           }
           val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-          val elapsed = activityElapsed % duration
-          animator.applyAnimation(selectedAnimation, elapsed)
+          // Hold the final seated/lying pose; do not loop the sit-down clip back to standing.
+           val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
+           val elapsed = if (isHeldPosture) activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f)) else activityElapsed % duration
+           animator.applyAnimation(selectedAnimation, elapsed)
          animator.updateBoneMatrices()
         }
         // Cinematic third-person follow camera. Keep the established close-up
