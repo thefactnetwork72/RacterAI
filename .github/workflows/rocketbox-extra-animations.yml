@@ -7,6 +7,7 @@ on:
       - "scripts/download-rocketbox-extras.mjs"
       - "scripts/combine-rocketbox-motions.mjs"
       - "scripts/merge-rocketbox.mjs"
+      - "scripts/optimize-character.mjs"
       - "app/src/main/java/com/racterai/app/MainActivity.kt"
   workflow_dispatch:
 
@@ -83,7 +84,9 @@ jobs:
               --output "build/rocketbox-extra/converted/$clip.glb" \
               --report "build/rocketbox-extra/converted/$clip.json"
           done
-      - name: Combine and merge all additional clips into Female Adult 08
+      - name: Install glTF optimization tools
+        run: npm install --no-save @gltf-transform/core @gltf-transform/functions sharp
+      - name: Combine, merge, and optimize Female Adult 08
         run: |
           mapfile -t CLIPS < <(find build/rocketbox-extra/converted -maxdepth 1 -type f -name '*.glb' | sort)
           test "${#CLIPS[@]}" -eq 44
@@ -92,7 +95,8 @@ jobs:
             app/src/main/assets/ara.glb \
             build/rocketbox-extra/female-extra-motions.glb \
             build/rocketbox-extra/ara-expanded.glb
-          cp build/rocketbox-extra/ara-expanded.glb app/src/main/assets/ara.glb
+          node scripts/optimize-character.mjs build/rocketbox-extra/ara-expanded.glb build/rocketbox-extra/ara-optimized.glb
+          cp build/rocketbox-extra/ara-optimized.glb app/src/main/assets/ara.glb
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
