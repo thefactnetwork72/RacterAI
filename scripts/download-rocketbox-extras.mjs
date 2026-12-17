@@ -19,7 +19,7 @@ const CLIPS = [
   "gestic_presentation_left_01", "gestic_presentation_right_01",
   "gestic_thoughtful_01", "gestic_laugh_low", "gestic_laugh_loud",
   "gestic_shrug_01", "wave_02", "cheer_01", "claphands_01",
-  "dancing_affective", "dancing_silly"
+  "dancing_affective", "dancing_silly",\n  "sit_chair_idle_relaxed_01", "sit_chair_idle_waiting_01",\n  "sit_chair_gestic_thoughtful", "sit_chair_gestic_shrug_01",\n  "sit_table_idle_relaxed_01", "sit_table_idle_waiting_01",\n  "sit_table_gestic_thoughtful", "sit_table_gestic_shrug_01"
 ];
 
 async function getJson(url) {
