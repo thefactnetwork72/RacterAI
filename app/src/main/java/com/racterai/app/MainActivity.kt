@@ -1238,6 +1238,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var cameraFollowLastNanos = 0L
      var animationEpochNanos = 0L
      var lastActivity = currentActivity
+     var lastAppliedAnimation = -1
+     var animationClipStartSeconds = 0f
      var renderFailureLogged = false
      var lastHomeDestination = "idle"
      var homeMotionFrom = floatArrayOf(0f, 0f, 0f)
@@ -1692,15 +1694,33 @@ val animator = viewer.animator
           if (selectedAnimation >= 0) {
            val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
            val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
-           // Let neutral idle clips advance continuously so subtle breathing and
-           // relaxed arm motion remain alive during conversation. Freezing at
-           // frame zero made Ara look static even when the correct clip was chosen.
+           // Start each newly selected authored clip at its first frame rather
+           // than entering it midway through the global activity clock.
+           if (selectedAnimation != lastAppliedAnimation) {
+            lastAppliedAnimation = selectedAnimation
+            animationClipStartSeconds = activityElapsed
+            Log.d("RacterAI", "Animation clip started: " + animator.getAnimationName(selectedAnimation))
+           }
+           val clipElapsed = (activityElapsed - animationClipStartSeconds).coerceAtLeast(0f)
+           // Held postures settle into their final pose; cyclic actions loop
+           // from the start of this specific clip.
            val elapsed = if (isHeldPosture) {
-            activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f))
+            clipElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f))
            } else {
-            activityElapsed % duration
+            clipElapsed % duration
            }
            animator.applyAnimation(selectedAnimation, elapsed)
+          }
+          // Tiny breathing-like motion while standing and engaged. It is
+          // disabled during walking and held postures to protect alignment.
+          val motion = homeAvatarMotion
+          if (motion != null && !isWalkingToActivity && !postureLocked &&
+              actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful")) {
+           val breath = kotlin.math.sin(activityElapsed * (2.0 * Math.PI * 0.24)).toFloat() * 0.0018f +
+            kotlin.math.sin(activityElapsed * (2.0 * Math.PI * 0.48)).toFloat() * 0.00035f
+           val breathingTransform = motion.baseTransform.copyOf()
+           breathingTransform[13] += breath
+           viewer.engine.transformManager.setTransform(motion.rootInstance, breathingTransform)
           }
           animator.updateBoneMatrices()
         }
