@@ -1279,7 +1279,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // Aim slightly above Ara's visual center so the whole scene sits lower
        // in the viewport, reducing the empty space beneath her feet.
        // Keep camera eye positions unchanged; this is framing, not world movement.
-       val viewportLookUp = 0.08 * avatarWorldScale
+       val viewportLookUp = 0.20 * avatarWorldScale
        wideCenter[1] += viewportLookUp
        closeCenter[1] += viewportLookUp
        callCloseCenter[1] += viewportLookUp
