@@ -1644,9 +1644,14 @@ val animator = viewer.animator
           if (selectedAnimation < 0 && !postureLocked) selectedAnimation = findClip(keywords)
           val neutralIdle = findNeutralIdleClip()
           val isSpeakingAction = actionKey == "speaking" || MainActivity.audioState == "output"
-          if (actionKey in setOf("speaking", "listening", "thinking", "idle")) {
-           // Keep both arms relaxed most of the time, then briefly use a natural
-           // conversation gesture and return to the straight, neutral standing pose.
+          if (actionKey in setOf("listening", "thinking", "idle")) {
+           // Do not autoplay any skeletal idle/listening clip on video-call entry:
+           // several bundled idle clips hold an arm up. Keep the model's relaxed
+           // authored rest pose until Ara is actually speaking or doing an action.
+           selectedAnimation = -1
+          } else if (actionKey == "speaking") {
+           // Gesture only while Ara is speaking; never trigger it just because
+           // the live video session has opened and the microphone is listening.
            val talkGesture = if (isSpeakingAction) findTalkingGestureClip() else -1
            val gestureWindow = activityElapsed % 3.8f
            selectedAnimation = if (talkGesture >= 0 && gestureWindow in 2.55f..3.55f) talkGesture else neutralIdle
