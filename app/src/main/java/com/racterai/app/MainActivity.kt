@@ -784,26 +784,6 @@ private data class HomeAvatarMotion(val rootInstance: Int, val baseTransform: Fl
 
 private data class HomePropMotion(val name: String, val entity: Int, val baseParent: Int, val baseTransform: FloatArray, val activity: String, var attached: Boolean = false)
 
-private data class FilamentEnvironmentHandle(
- val assetLoader: AssetLoader,
- val materialProvider: UbershaderProvider,
- val resourceLoader: ResourceLoader,
- val assets: List<FilamentAsset>,
- val scene: com.google.android.filament.Scene
-) {
- fun destroy() {
-  assets.forEach { asset -> runCatching { scene.removeEntities(asset.entities) } }
-  assets.forEach { asset -> runCatching { assetLoader.destroyAsset(asset) } }
-  runCatching { resourceLoader.destroy() }
-  runCatching { assetLoader.destroy() }
-  runCatching { materialProvider.destroyMaterials() }
-  runCatching { materialProvider.destroy() }
- }
-}
-
-private const val HOME_WORLD_MODEL_URL = "https://cdn.3dassets.dev/assets/29882/v1/model.glb"
-private const val BEACH_WORLD_MODEL_URL = "https://cdn.mint.gg/owned-artifacts/25ace83e0db508ed3a3ec8f46b3c01576e655fd66b7a996753c5b4173ffc3010"
-
 private fun readAssetDirect(context: Context, assetName: String): ByteBuffer {
  context.assets.open(assetName).use { input ->
   val expectedBytes = input.available()
@@ -822,76 +802,6 @@ private fun readAssetDirect(context: Context, assetName: String): ByteBuffer {
   return buffer
  }
 }
-
-private fun isValidWorldGlb(file: File, minimumBytes: Long): Boolean {
- if (!file.isFile || file.length() < minimumBytes || file.length() < 12L) return false
- return try {
-  java.io.RandomAccessFile(file, "r").use { input ->
-   val header = ByteArray(12)
-   input.readFully(header)
-   val values = ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-   val magic = values.int
-   val version = values.int
-   val declaredLength = values.int.toLong() and 0xffffffffL
-   magic == 0x46546C67 && version == 2 && declaredLength == file.length()
-  }
- } catch (_: Exception) {
-  false
- }
-}
-
-private suspend fun downloadWorldModel(
- context: Context,
- modelUrl: String,
- cacheFileName: String,
- minimumBytes: Long,
- readTimeoutMs: Int
-): ByteBuffer = withContext(Dispatchers.IO) {
- val cachedModel = File(context.cacheDir, cacheFileName)
- if (!isValidWorldGlb(cachedModel, minimumBytes)) {
-  cachedModel.delete()
-  val temporaryModel = File(context.cacheDir, "$cacheFileName.part")
-  temporaryModel.delete()
-  val connection = (URL(modelUrl).openConnection() as HttpURLConnection).apply {
-   requestMethod = "GET"
-   connectTimeout = 20000
-   readTimeout = readTimeoutMs
-   instanceFollowRedirects = true
-   setRequestProperty("User-Agent", "RacterAI/1.0")
-  }
-  try {
-   val responseCode = connection.responseCode
-   if (responseCode !in 200..299) {
-    throw IllegalStateException("World model download failed: HTTP $responseCode")
-   }
-   connection.inputStream.use { input ->
-    temporaryModel.outputStream().use { output -> input.copyTo(output) }
-   }
-   if (!isValidWorldGlb(temporaryModel, minimumBytes)) {
-    throw IllegalStateException("Downloaded world GLB is incomplete or invalid")
-   }
-   if (!temporaryModel.renameTo(cachedModel)) {
-    throw IllegalStateException("Could not safely save downloaded world GLB")
-   }
-  } finally {
-   connection.disconnect()
-   temporaryModel.delete()
-  }
- }
- if (!isValidWorldGlb(cachedModel, minimumBytes)) {
-  cachedModel.delete()
-  throw IllegalStateException("Cached world GLB is incomplete or invalid")
- }
- java.nio.channels.FileChannel.open(cachedModel.toPath(), java.nio.file.StandardOpenOption.READ).use { channel ->
-  channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0L, channel.size())
- }
-}
-
-private suspend fun downloadBeachWorldModel(context: Context): ByteBuffer =
- downloadWorldModel(context, BEACH_WORLD_MODEL_URL, "racterai-low-poly-beach-scene.glb", 1_000_000L, 45000)
-
-private suspend fun downloadHomeWorldModel(context: Context): ByteBuffer =
- downloadWorldModel(context, HOME_WORLD_MODEL_URL, "oracle-one-bedroom-flat.glb", 300_000L, 30000)
 
 private fun homeActivityOffset(activity: String): FloatArray {
  // Offsets are relative to Ara's original spawn point at the apartment's centre.
@@ -1155,21 +1065,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
     var createdViewer: ModelViewer? = null
-    var environmentJob: Job? = null
-    var environmentHandle: FilamentEnvironmentHandle? = null
     var homeAvatarMotion: HomeAvatarMotion? = null
-    val environmentMotionRoots = mutableListOf<Pair<Int, FloatArray>>()
-    val environmentAssets = mutableListOf<FilamentAsset>()
-    val environmentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    // Register cleanup before ModelViewer installs its own detach listener, so the
-    // environment's Filament resources are released while the shared Engine is alive.
     surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
      override fun onViewAttachedToWindow(view: android.view.View) {}
      override fun onViewDetachedFromWindow(view: android.view.View) {
-      environmentJob?.cancel()
-      environmentHandle?.destroy()
-      environmentHandle = null
-      environmentScope.coroutineContext[Job]?.cancel()
      }
     })
     try {
@@ -1427,62 +1326,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       Log.e("RacterAI", "Ara model load failed", error)
      }
 
-     // Video Mode intentionally skips the 3D home/apartment world.
-     // Keep only the lightweight beach environment; Ara's character model and
-     // conversation-driven animations continue to render normally.
-     environmentJob = environmentScope.launch {
-      try {
-       val provider = UbershaderProvider(viewer.engine)
-       val loader = AssetLoader(viewer.engine, provider, EntityManager.get())
-       val resources = ResourceLoader(viewer.engine)
-
-       val beachBytes = downloadBeachWorldModel(ctx)
-       if (!surface.isAttachedToWindow) return@launch
-       val beachAsset = loader.createAsset(beachBytes)
-        ?: throw IllegalStateException("Filament could not parse the beach world GLB")
-       resources.loadResources(beachAsset)
-       beachAsset.releaseSourceData()
-       val beachBounds = beachAsset.boundingBox
-       val beachCenter = beachBounds.center
-       val beachHalf = beachBounds.halfExtent
-       // Scale the complete beach to a broad, walkable game-world footprint.
-       // The previous 12 m target and 0.72 upper clamp made some source GLBs
-       // appear as a tiny prop in front of Ara instead of a surrounding world.
-       val beachWidth = (beachHalf[0] * 2f).coerceAtLeast(0.001f)
-       val beachDepth = (beachHalf[2] * 2f).coerceAtLeast(0.001f)
-       val beachMaxSpan = maxOf(beachWidth, beachDepth)
-       val beachScale = (32.0f / beachMaxSpan).coerceIn(0.001f, 50.0f)
-       // Scale the beach's vertical dimension to 50% while retaining
-       // the 42-unit horizontal world footprint.
-       val beachHeightScale = 0.50f
-       val beachVerticalScale = beachScale * beachHeightScale
-       // Keep Ara's normalized foot plane fixed at its existing world Y:
-       // transformToUnitCube places her root at +0.12 and her feet at -0.38.
-       // The screenshot showed the visible sand surface intersecting Ara around
-       // waist height even though the GLB lower bound was aligned to her feet.
-       // Lower the beach world by 0.50 units so its visible playable surface
-       // meets Ara's foot level; keep the avatar and camera transforms unchanged.
-       val beachFloor = 0.12f * avatarWorldScale - 0.5f * avatarWorldScale
-       val beachTransform = floatArrayOf(
-        beachScale,0f,0f,0f, 0f,beachVerticalScale,0f,0f, 0f,0f,beachScale,0f,
-        -beachCenter[0] * beachScale, -1.20f * avatarWorldScale - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
-        -2.4f - beachCenter[2] * beachScale, 1f
-       )
-       val transformedBeachMinY = -1.20f * avatarWorldScale
-       Log.i("RacterAI", "Beach vertical placement: avatarFootY=-1.20, beachBoundsMinY=$transformedBeachMinY, sourceMinY=${beachCenter[1] - beachHalf[1]}, verticalScale=$beachVerticalScale")
-       Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
-       val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
-       viewer.engine.transformManager.setTransform(beachRootInstance, beachTransform)
-       environmentMotionRoots.add(beachRootInstance to beachTransform.copyOf())
-       viewer.scene.addEntities(beachAsset.entities)
-       environmentAssets.add(beachAsset)
-       environmentHandle = FilamentEnvironmentHandle(loader, provider, resources, environmentAssets.toList(), viewer.scene)
-       Log.i("RacterAI", "Video Mode beach world loaded; 3D home world skipped")
-      } catch (worldError: Throwable) {
-       Log.e("RacterAI", "Video Mode beach world loading failed", worldError)
-      }
-     }
-
      val frame = object : android.view.Choreographer.FrameCallback {
       override fun doFrame(frameTimeNanos: Long) {
        if (!surface.isAttachedToWindow) return
@@ -1523,16 +1366,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
          }
          val motion = homeAvatarMotion
          if (motion != null) {
-          // Keep Ara anchored at the viewport centre. Scroll every loaded world
-         // in the opposite direction so the environment moves around her.
          viewer.engine.transformManager.setTransform(motion.rootInstance, motion.baseTransform)
-         environmentMotionRoots.forEach { (worldRoot, baseWorldTransform) ->
-          val worldTransform = baseWorldTransform.copyOf()
-          worldTransform[12] -= homeMotionCurrent[0] * avatarWorldScale
-          worldTransform[13] -= homeMotionCurrent[1] * avatarWorldScale
-          worldTransform[14] -= homeMotionCurrent[2] * avatarWorldScale
-          viewer.engine.transformManager.setTransform(worldRoot, worldTransform)
-         }
          }
          if (travel >= 1f) homeMotionActive = false
         }
@@ -2032,7 +1866,6 @@ val animator = viewer.animator
     if (handle != null) {
      android.view.Choreographer.getInstance().removeFrameCallback(handle.frameCallback)
     }
-    // The detach listener above releases the home asset before ModelViewer destroys its Engine.
     releasedView.tag = null
    }
   )
