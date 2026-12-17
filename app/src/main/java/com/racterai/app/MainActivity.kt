@@ -1655,11 +1655,13 @@ val animator = viewer.animator
           if (selectedAnimation >= 0) {
            val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
            val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping", "beach_relaxing", "beach_picnic")
-           val isNeutralTalking = actionKey in setOf("speaking", "listening", "thinking", "idle") && selectedAnimation == neutralIdle
-           val elapsed = when {
-            isHeldPosture -> activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f))
-            isNeutralTalking -> 0f
-            else -> activityElapsed % duration
+           // Let neutral idle clips advance continuously so subtle breathing and
+           // relaxed arm motion remain alive during conversation. Freezing at
+           // frame zero made Ara look static even when the correct clip was chosen.
+           val elapsed = if (isHeldPosture) {
+            activityElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f))
+           } else {
+            activityElapsed % duration
            }
            animator.applyAnimation(selectedAnimation, elapsed)
           }
