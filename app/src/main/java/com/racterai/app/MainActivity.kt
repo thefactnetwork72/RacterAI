@@ -1305,8 +1305,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
         avatarBaseTransform[index] *= avatarWorldScale
        }
-       // transformToUnitCube centers Ara at the origin; preserve a small scaled lift.
-       avatarBaseTransform[13] += 0.12f * avatarWorldScale
+       // Lower Ara by 0.50 world unit from the previous +0.12 root offset.
+       avatarBaseTransform[13] -= 0.38f * avatarWorldScale
        viewer.engine.transformManager.setTransform(avatarRootInstance, avatarBaseTransform)
        homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
 
