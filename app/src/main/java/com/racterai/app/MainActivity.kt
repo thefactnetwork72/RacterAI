@@ -1275,12 +1275,28 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val bytes = stream.readBytes()
        viewer.loadModelGlb(ByteBuffer.wrap(bytes))
        val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse ara.glb" }
+       // Inspect the actual GLB rig before applying procedural eye/head motion.
+       // Node names vary by export, so never guess joint names or rotate arbitrary nodes.
+       val rigNodeNames = loadedAsset.entities.mapNotNull { entity ->
+        loadedAsset.getName(entity)?.takeIf { nodeName ->
+         nodeName.contains("head", ignoreCase = true) ||
+          nodeName.contains("neck", ignoreCase = true) ||
+          nodeName.contains("eye", ignoreCase = true) ||
+          nodeName.contains("jaw", ignoreCase = true) ||
+          nodeName.contains("look", ignoreCase = true)
+        }
+       }.distinct()
+       Log.i("RacterAI", "Ara gaze rig nodes: " + if (rigNodeNames.isEmpty()) "NONE FOUND" else rigNodeNames.joinToString(" | "))
        val renderableManager = viewer.engine.renderableManager
        loadedAsset.renderableEntities.forEach { entity ->
         val instance = renderableManager.getInstance(entity)
         val targetCount = renderableManager.getMorphTargetCount(instance)
         if (instance != 0 && targetCount >= 34) {
          facialMorphHandles.add(FacialMorphHandle(instance, FloatArray(targetCount)))
+        }
+        if (instance != 0 && targetCount > 0) {
+         val morphNames = loadedAsset.getMorphTargetNames(entity)
+         Log.i("RacterAI", "Ara morph targets [${loadedAsset.getName(entity) ?: entity}]: " + morphNames.joinToString(" | "))
         }
        }
        Log.i("RacterAI", "Facial blend shapes ready on ${facialMorphHandles.size} renderable(s)")
