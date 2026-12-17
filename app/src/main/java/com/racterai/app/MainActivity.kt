@@ -55,6 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
+import com.google.android.filament.LightManager
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
@@ -1093,8 +1094,18 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val viewer = ModelViewer(surface)
      createdViewer = viewer
 
-     // Character-only scene: retain ModelViewer's built-in Filament light and defaults.
-     // No custom IBL, skybox, ground, or environment entities are added.
+     // Character-only scene: provide a real directional key light.
+     // Removing the beach/environment also removed its illumination; PBR GLB
+     // materials otherwise render nearly black in an empty Filament scene.
+     val characterKeyLight = EntityManager.get().create()
+     LightManager.Builder(LightManager.Type.DIRECTIONAL)
+      .color(1.0f, 0.96f, 0.90f)
+      .intensity(100_000.0f)
+      .direction(-0.25f, -1.0f, -0.35f)
+      .castShadows(true)
+      .build(viewer.engine, characterKeyLight)
+     viewer.scene.addEntity(characterKeyLight)
+     Log.i("RacterAI", "Character directional light initialized")
 
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
