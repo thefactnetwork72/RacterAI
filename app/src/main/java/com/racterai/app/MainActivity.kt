@@ -1283,7 +1283,13 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[1] += viewportLookUp
        closeCenter[1] += viewportLookUp
        callCloseCenter[1] += viewportLookUp
-       Log.i("RacterAI", "Camera presets calibrated for Ara scale=$avatarWorldScale: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance, viewportLookUp=$viewportLookUp")
+       // A small elevated viewpoint looks gently down at Ara. Keep the same
+       // 4-degree pitch in every preset by scaling the camera rise with distance.
+       val downwardPitchRadians = Math.toRadians(4.0)
+       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(downwardPitchRadians)
+       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(downwardPitchRadians)
+       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(downwardPitchRadians)
+       Log.i("RacterAI", "Camera presets calibrated: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance, viewportLookUp=$viewportLookUp, downwardPitch=4deg")
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
