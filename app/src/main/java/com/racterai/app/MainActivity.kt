@@ -1285,7 +1285,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        callCloseCenter[1] += viewportLookUp
        // A small elevated viewpoint looks gently down at Ara. Keep the same
        // 4-degree pitch in every preset by scaling the camera rise with distance.
-       val downwardPitchRadians = Math.toRadians(4.0)
+       val downwardPitchRadians = Math.toRadians(0.0)
        wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(downwardPitchRadians)
        closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(downwardPitchRadians)
        callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(downwardPitchRadians)
