@@ -84,7 +84,7 @@ for (let i = 0; i < (motions.json.buffers ?? []).length; i++) {
   // without a URI; it is not necessarily buffers[0].
   if (!descriptor.uri) {
     if (embeddedBinAssigned) {
-      throw new Error(`Motion GLB has multiple URI-less buffers; cannot identify BIN ownership (buffer ${i})`);
+      throw new Error(`Motion GLB has multiple URI-less buffers; descriptors=${JSON.stringify(motions.json.buffers)}, embeddedBinBytes=${motions.bin.length}`);
     }
     payload = motions.bin;
     embeddedBinAssigned = true;
