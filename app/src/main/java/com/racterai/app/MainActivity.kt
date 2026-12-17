@@ -60,7 +60,6 @@ import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.View
-import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.CoroutineScope
@@ -1078,31 +1077,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val viewer = ModelViewer(surface)
      createdViewer = viewer
 
-     // Use ModelViewer/Filament default rendering settings without custom quality overrides.
-
-     // Filament supplies a shadow-casting key light. Add studio IBL for PBR skin, hair and fabric.
-     try {
-      val iblBytes = ctx.assets.open("default_env_ibl.ktx").use { it.readBytes() }
-      val ibl = KTX1Loader.createIndirectLight(viewer.engine, ByteBuffer.wrap(iblBytes))
-      val indirectLight = requireNotNull(ibl.indirectLight) { "IBL file has no indirect light" }
-      viewer.scene.indirectLight = indirectLight
-      viewer.indirectLightCubemap = ibl.cubemap
-      indirectLight.intensity = 30000.0f
-
-      val skyboxBytes = ctx.assets.open("default_env_skybox.ktx").use { it.readBytes() }
-      val skybox = KTX1Loader.createSkybox(viewer.engine, ByteBuffer.wrap(skyboxBytes))
-      viewer.scene.skybox = skybox.skybox
-      viewer.skyboxCubemap = skybox.cubemap
-      Log.i("RacterAI", "Filament studio IBL and skybox loaded")
-     } catch (environmentError: Throwable) {
-      Log.e("RacterAI", "Filament studio IBL loading failed", environmentError)
-     }
-     // Explicit blue coastal sky prevents Filament's default white clear background
-     // from showing whenever the optional studio IBL assets are absent.
-     runCatching {
-      viewer.scene.skybox = com.google.android.filament.Skybox.Builder()
-       .color(floatArrayOf(0.34f, 0.68f, 0.91f, 1f)).build(viewer.engine)
-     }.onFailure { Log.e("RacterAI", "Coastal skybox creation failed", it) }
+     // Character-only scene: retain ModelViewer's built-in Filament light and defaults.
+     // No custom IBL, skybox, ground, or environment entities are added.
 
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
