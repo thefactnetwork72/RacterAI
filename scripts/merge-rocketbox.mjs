@@ -70,11 +70,49 @@ for (let i = 0; i < (motions.json.nodes ?? []).length; i++) {
 const baseBinLength = model.bin.length;
 const viewOffset = model.json.bufferViews?.length ?? 0;
 const accessorOffset = model.json.accessors?.length ?? 0;
+
+// Resolve every source buffer (GLB BIN chunk, data URI, or adjacent file)
+// into one contiguous payload before copying bufferViews.
+const sourceBuffers = [];
+const sourceBufferOffsets = [];
+let sourceByteLength = 0;
+for (let i = 0; i < (motions.json.buffers ?? []).length; i++) {
+  const descriptor = motions.json.buffers[i];
+  let payload;
+  if (i === 0 && !descriptor.uri) {
+    payload = motions.bin;
+  } else if (descriptor.uri?.startsWith("data:")) {
+    const comma = descriptor.uri.indexOf(",");
+    if (comma < 0) throw new Error(`Invalid data URI for motion buffer ${i}`);
+    const metadata = descriptor.uri.slice(0, comma);
+    const body = descriptor.uri.slice(comma + 1);
+    payload = metadata.includes(";base64")
+      ? Buffer.from(body, "base64")
+      : Buffer.from(decodeURIComponent(body));
+  } else if (descriptor.uri) {
+    payload = fs.readFileSync(new URL(descriptor.uri, `file://${process.cwd()}/${motionsPath}`).pathname);
+  } else {
+    throw new Error(`Motion buffer ${i} has no GLB BIN chunk or URI`);
+  }
+  if (descriptor.byteLength !== undefined && payload.length < descriptor.byteLength) {
+    throw new Error(`Motion buffer ${i} is shorter than its declared byteLength`);
+  }
+  sourceBufferOffsets[i] = sourceByteLength;
+  sourceBuffers.push(payload);
+  sourceByteLength += payload.length;
+}
+if (!sourceBuffers.length) throw new Error("Motion GLB contains no buffer descriptors");
+const motionBin = Buffer.concat(sourceBuffers);
 const sourceViews = motions.json.bufferViews ?? [];
 const sourceAccessors = motions.json.accessors ?? [];
 const copiedViews = sourceViews.map((view) => {
-  if ((view.buffer ?? 0) !== 0) throw new Error("Motion GLB uses an unsupported secondary buffer");
-  return { ...view, buffer: 0, byteOffset: (view.byteOffset ?? 0) + baseBinLength };
+  const bufferIndex = view.buffer ?? 0;
+  if (!sourceBuffers[bufferIndex]) throw new Error(`Motion bufferView references missing buffer ${bufferIndex}`);
+  return {
+    ...view,
+    buffer: 0,
+    byteOffset: (view.byteOffset ?? 0) + sourceBufferOffsets[bufferIndex] + baseBinLength
+  };
 });
 const copiedAccessors = sourceAccessors.map((accessor) => ({
   ...accessor,
@@ -128,10 +166,10 @@ model.json.animations = [...(model.json.animations ?? []), ...accepted.map((anim
   ...animation,
   name: `Rocketbox · ${animation.name ?? "Motion"}`
 }))];
-model.json.buffers[0].byteLength = baseBinLength + motions.bin.length;
+model.json.buffers[0].byteLength = baseBinLength + motionBin.length;
 model.json.extensionsUsed = [...new Set([...(model.json.extensionsUsed ?? []), ...(motions.json.extensionsUsed ?? [])])];
 model.json.extensionsRequired = [...new Set([...(model.json.extensionsRequired ?? []), ...(motions.json.extensionsRequired ?? [])])];
-const combinedBin = Buffer.concat([model.bin, motions.bin]);
+const combinedBin = Buffer.concat([model.bin, motionBin]);
 writeGlb(outputPath, model.json, combinedBin);
 
 const morphCount = (model.json.meshes ?? []).reduce((sum, mesh) =>
