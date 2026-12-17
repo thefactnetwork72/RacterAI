@@ -1452,10 +1452,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val beachFloor = 0.12f * avatarWorldScale - 0.5f * avatarWorldScale
        val beachTransform = floatArrayOf(
         beachScale,0f,0f,0f, 0f,beachVerticalScale,0f,0f, 0f,0f,beachScale,0f,
-        -beachCenter[0] * beachScale, beachFloor - 1.62f * avatarWorldScale - 3.0f - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
+        -beachCenter[0] * beachScale, beachFloor - 1.62f * avatarWorldScale - 4.0f - (beachCenter[1] - beachHalf[1]) * beachVerticalScale,
         -2.4f - beachCenter[2] * beachScale, 1f
        )
-       val transformedBeachMinY = beachFloor - 1.62f * avatarWorldScale - 3.0f
+       val transformedBeachMinY = beachFloor - 1.62f * avatarWorldScale - 4.0f
        Log.i("RacterAI", "Beach vertical placement: avatarFootY=-1.20, beachBoundsMinY=$transformedBeachMinY, sourceMinY=${beachCenter[1] - beachHalf[1]}, verticalScale=$beachVerticalScale")
        Log.i("RacterAI", "Beach world bounds: ${beachWidth} x ${beachDepth}, horizontalScale=$beachScale, heightScale=$beachHeightScale, target span=42 units")
        val beachRootInstance = viewer.engine.transformManager.getInstance(beachAsset.root)
