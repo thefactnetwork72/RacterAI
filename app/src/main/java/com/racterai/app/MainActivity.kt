@@ -1240,6 +1240,9 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var lastActivity = currentActivity
      var lastAppliedAnimation = -1
      var animationClipStartSeconds = 0f
+     var previousAnimation = -1
+     var previousAnimationStartSeconds = 0f
+     var crossFadeStartSeconds = 0f
      var renderFailureLogged = false
      var lastHomeDestination = "idle"
      var homeMotionFrom = floatArrayOf(0f, 0f, 0f)
@@ -1346,6 +1349,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         node.contains("lefthand") || node.contains("left_hand") || node.contains("hand_l")
        }?.first ?: 0
        Log.i("RacterAI", "Hand grip bones discovered: " + (rightHandEntity != 0) + "/" + (leftHandEntity != 0))
+       val headNodes = avatarNames.filter { (_, node) ->
+        node == "head" || node.contains("head_") || node.endsWith("_head") || node.contains("neck")
+       }.map { (_, node) -> node }.distinct()
+       val eyeNodes = avatarNames.filter { (_, node) ->
+        node.contains("eye") || node.contains("eyeball")
+       }.map { (_, node) -> node }.distinct()
+       Log.i("RacterAI", "Head/neck nodes discovered: " + headNodes.joinToString(","))
+       Log.i("RacterAI", "Eye nodes discovered: " + eyeNodes.joinToString(","))
        modelLoaded = true
        modelError = null
        Log.i("RacterAI", "Ara female preset GLB loaded: ${bytes.size} bytes")
@@ -1697,6 +1708,13 @@ val animator = viewer.animator
            // Start each newly selected authored clip at its first frame rather
            // than entering it midway through the global activity clock.
            if (selectedAnimation != lastAppliedAnimation) {
+            if (lastAppliedAnimation >= 0) {
+             previousAnimation = lastAppliedAnimation
+             previousAnimationStartSeconds = (activityElapsed - animationClipStartSeconds).coerceAtLeast(0f)
+             crossFadeStartSeconds = activityElapsed
+            } else {
+             previousAnimation = -1
+            }
             lastAppliedAnimation = selectedAnimation
             animationClipStartSeconds = activityElapsed
             Log.d("RacterAI", "Animation clip started: " + animator.getAnimationName(selectedAnimation))
@@ -1710,6 +1728,16 @@ val animator = viewer.animator
             clipElapsed % duration
            }
            animator.applyAnimation(selectedAnimation, elapsed)
+           // Blend the previous pose into the new clip with eased timing.
+           if (previousAnimation >= 0) {
+            val fadeElapsed = (activityElapsed - crossFadeStartSeconds).coerceAtLeast(0f)
+            val fadeProgress = (fadeElapsed / 0.42f).coerceIn(0f, 1f)
+            val easedFade = fadeProgress * fadeProgress * (3f - 2f * fadeProgress)
+            val previousDuration = animator.getAnimationDuration(previousAnimation).coerceAtLeast(0.05f)
+            val previousTime = (previousAnimationStartSeconds + fadeElapsed).coerceAtMost((previousDuration - 0.01f).coerceAtLeast(0f))
+            animator.applyCrossFade(previousAnimation, previousTime, easedFade)
+            if (fadeProgress >= 1f) previousAnimation = -1
+           }
           }
           // Tiny breathing-like motion while standing and engaged. It is
           // disabled during walking and held postures to protect alignment.
