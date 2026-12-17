@@ -1205,7 +1205,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       wideEye[2] + wideForward[2]
      )
      // These targets are recalibrated after transformToUnitCube() normalizes Ara.
-     val closeCenter = doubleArrayOf(0.0, 0.30 * avatarWorldScale, 0.0)
+     val closeCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
      val closeDistance = 0.75 * avatarWorldScale
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
@@ -1213,7 +1213,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       closeCenter[2] - wideForward[2] * closeDistance
      )
      // Periodically move into a true video-call portrait while she is speaking.
-     val callCloseCenter = doubleArrayOf(0.0, 0.36 * avatarWorldScale, 0.0)
+     val callCloseCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
      val callCloseDistance = 0.42 * avatarWorldScale
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
@@ -1341,34 +1341,27 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        // At this height, the wide lens distance frames half-legs through head,
        // while the closer distance crops naturally to shoulders and face.
        wideCenter[0] = 0.0
-       wideCenter[1] = 0.36 * avatarWorldScale
+       wideCenter[1] = -0.34 * avatarWorldScale
        wideCenter[2] = 0.0
-       val wideDistance = 1.40 * avatarWorldScale
+       val wideDistance = 2.60 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
-       closeCenter[1] = 0.36 * avatarWorldScale
+       closeCenter[1] = -0.34 * avatarWorldScale
        closeCenter[2] = 0.0
        for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
        // Extra-close: video-call portrait, with face and shoulder line visible.
        callCloseCenter[0] = 0.0
-       callCloseCenter[1] = 0.36 * avatarWorldScale
+       callCloseCenter[1] = -0.34 * avatarWorldScale
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       // Aim slightly above Ara's visual center so the whole scene sits lower
-       // in the viewport, reducing the empty space beneath her feet.
-       // Keep camera eye positions unchanged; this is framing, not world movement.
-       val viewportLookUp = 0.20 * avatarWorldScale
-       wideCenter[1] += viewportLookUp
-       closeCenter[1] += viewportLookUp
-       callCloseCenter[1] += viewportLookUp
-       // Place the camera slightly below its look-at target so it looks upward
-       // by 4 degrees, consistently across all camera presets.
-       val upwardPitchRadians = Math.toRadians(-4.0)
-       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(upwardPitchRadians)
-       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(upwardPitchRadians)
-       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(upwardPitchRadians)
-       Log.i("RacterAI", "Camera presets calibrated: wide=$wideDistance, close=$closeDistance, extra=$callCloseDistance, viewportLookUp=$viewportLookUp, upwardPitch=4deg")
+       // Wide view looks down toward the beach and avatar's feet.
+       // Portrait views retain a gentle near-level angle for face framing.
+       val widePitchRadians = Math.toRadians(12.0)
+       val portraitPitchRadians = Math.toRadians(-4.0)
+       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
+       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
+       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
