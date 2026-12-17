@@ -6,6 +6,7 @@ on:
       - ".github/workflows/rocketbox-avatar.yml"
       - "scripts/merge-rocketbox.mjs"
       - "scripts/decompress-meshopt.mjs"
+      - "app/src/main/java/com/racterai/app/MainActivity.kt"
   workflow_dispatch:
 
 permissions:
