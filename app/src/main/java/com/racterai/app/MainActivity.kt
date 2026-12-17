@@ -1277,7 +1277,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse ara.glb" }
        // Inspect the actual GLB rig before applying procedural eye/head motion.
        // Node names vary by export, so never guess joint names or rotate arbitrary nodes.
-       val rigNodeNames = loadedAsset.entities.mapNotNull { entity ->
+       val rigNodeNames = loadedAsset.entities.asSequence().mapNotNull { entity ->
         loadedAsset.getName(entity)?.takeIf { nodeName ->
          nodeName.contains("head", ignoreCase = true) ||
           nodeName.contains("neck", ignoreCase = true) ||
@@ -1285,13 +1285,13 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
           nodeName.contains("jaw", ignoreCase = true) ||
           nodeName.contains("look", ignoreCase = true)
         }
-       }.distinct()
+       }.distinct().toList()
        Log.i("RacterAI", "Ara gaze rig nodes: " + if (rigNodeNames.isEmpty()) "NONE FOUND" else rigNodeNames.joinToString(" | "))
        val rigInstance = loadedAsset.instance
        val skinJointNames = (0 until rigInstance.skinCount).flatMap { skinIndex ->
-        rigInstance.getJointsAt(skinIndex).mapNotNull { jointEntity ->
+        rigInstance.getJointsAt(skinIndex).asSequence().mapNotNull { jointEntity ->
          loadedAsset.getName(jointEntity)?.let { "skin[$skinIndex]:$it" }
-        }
+        }.toList()
        }.distinct()
        Log.i("RacterAI", "Ara skin joints: " + if (skinJointNames.isEmpty()) "NONE FOUND" else skinJointNames.joinToString(" | "))
        Log.i("RacterAI", "Ara skin count: ${rigInstance.skinCount}")
