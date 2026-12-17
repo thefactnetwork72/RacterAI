@@ -1162,7 +1162,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      viewer.view.blendMode = View.BlendMode.TRANSLUCENT
      viewer.renderer.clearOptions = viewer.renderer.clearOptions.apply {
       clear = true
-      clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+      clearColor = floatArrayOf(0f, 0f, 0f, 0f)
      }
      viewer.scene.skybox = null
 
