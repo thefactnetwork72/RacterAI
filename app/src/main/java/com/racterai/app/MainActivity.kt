@@ -1651,35 +1651,35 @@ val animator = viewer.animator
            // Cycle through actual Ara GLB clips so playful actions feel conversational,
            // rather than replaying one gesture for the entire activity.
            "teasing" -> listOf(
-            listOf("talk with gestures"),
-            listOf("laugh hard", "laugh"),
-            listOf("wave"),
-            listOf("point"),
-            listOf("thumbs up"),
-            listOf("bow")
+            listOf("gestic_talk_cool", "gestic_talk_relaxed_01"),
+            listOf("gestic_laugh_low", "gestic_laugh_loud"),
+            listOf("wave_02"),
+            listOf("gestic_thoughtful_01"),
+            listOf("gestic_shrug_01"),
+            listOf("gestic_presentation_left_01")
            )
            "playful" -> listOf(
-            listOf("dance (party bounce)", "dance (groove)"),
-            listOf("laugh hard", "laugh"),
-            listOf("wave"),
-            listOf("point"),
-            listOf("thumbs up"),
-            listOf("talk with gestures")
+            listOf("dancing_silly", "dancing_affective"),
+            listOf("gestic_laugh_loud", "gestic_laugh_low"),
+            listOf("cheer_01"),
+            listOf("wave_02"),
+            listOf("claphands_01"),
+            listOf("gestic_talk_excited_01")
            )
            "winking" -> listOf(
-            listOf("talk with gestures"),
-            listOf("wave"),
-            listOf("laugh"),
-            listOf("bow")
+            listOf("gestic_talk_cool", "gestic_talk_relaxed_01"),
+            listOf("wave_02"),
+            listOf("gestic_laugh_low"),
+            listOf("gestic_shrug_01")
            )
            "hair_flip" -> listOf(
-            listOf("turn left 45"),
-            listOf("talk with gestures"),
-            listOf("turn right 45")
+            listOf("idle_touch_hair_01"),
+            listOf("gestic_talk_relaxed_01"),
+            listOf("idle_look_around_02")
            )
            "dancing" -> listOf(
-            listOf("dance (groove)"),
-            listOf("dance (party bounce)")
+            listOf("dancing_affective"),
+            listOf("dancing_silly")
            )
            else -> emptyList()
           }
@@ -1712,15 +1712,45 @@ val animator = viewer.animator
            } ?: -1
           }
           fun findTalkingGestureClip(): Int {
-           // Prefer an authored conversational gesture over generic wave/raise clips.
-           val preferred = listOf("talk with gestures", "talking with gestures", "conversation", "explaining", "explain")
-           preferred.forEach { term ->
-            val match = (0 until animator.animationCount).firstOrNull { index ->
+           // Rotate through authored Rocketbox conversational styles instead of repeating one gesture.
+           val preferred = listOf(
+            "gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_excited_01",
+            "gestic_presentation_left_01", "gestic_presentation_right_01",
+            "gestic_talk_neutral_01", "talk with gestures", "talking with gestures",
+            "conversation", "explaining", "explain"
+           )
+           val matches = preferred.mapNotNull { term ->
+            (0 until animator.animationCount).firstOrNull { index ->
              animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
             }
-            if (match != null) return match
-           }
-           return -1
+           }.distinct()
+           return if (matches.isEmpty()) -1 else matches[(activityElapsed / 3.8f).toInt() % matches.size]
+          }
+          fun findConversationListeningClip(fallback: Int): Int {
+           val variants = listOf(
+            "gestic_listen_neutral_02", "gestic_listen_accept_01",
+            "gestic_listen_deny_01", "gestic_listen_excited_01",
+            "gestic_listen_nervous_01", "gestic_listen_sad_01"
+           ).mapNotNull { term ->
+            (0 until animator.animationCount).firstOrNull { index ->
+             animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
+            }
+           }.distinct()
+           return if (variants.isEmpty()) fallback else variants[(activityElapsed / 4.4f).toInt() % variants.size]
+          }
+          fun findIdleVariation(fallback: Int): Int {
+           val variants = listOf(
+            "idle_neutral_02", "idle_neutral_03", "idle_neutral_04",
+            "idle_breathe_02", "idle_breathe_03", "idle_look_around_02",
+            "idle_look_around_03", "idle_waiting_01", "idle_nervous_01",
+            "idle_stretch_arms_01", "idle_touch_hair_01", "idle_scratch_head_01",
+            "idle_roll_head_01"
+           ).mapNotNull { term ->
+            (0 until animator.animationCount).firstOrNull { index ->
+             animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
+            }
+           }.distinct()
+           return if (variants.isEmpty()) fallback else variants[(activityElapsed / 5.6f).toInt() % variants.size]
           }
           var selectedAnimation = -1
           if (!isWalkingToActivity && postureLocked) selectedAnimation = findClip(postureKeywords)
@@ -1736,7 +1766,11 @@ val animator = viewer.animator
            // Always actively apply the filtered neutral clip on entry. Leaving
            // selectedAnimation=-1 preserves the previous gesture's last bone pose,
            // which can leave both hands raised throughout the listening screen.
-           selectedAnimation = neutralIdle
+           selectedAnimation = when (actionKey) {
+            "listening" -> findConversationListeningClip(neutralIdle)
+            "thinking" -> findClip(listOf("gestic_thoughtful_01", "idle_nervous_01", "idle_look_around_02")).takeIf { it >= 0 } ?: neutralIdle
+            else -> findIdleVariation(neutralIdle)
+           }
           } else if (actionKey == "speaking" || (isSpeakingAction && !postureLocked && !isWalkingToActivity)) {
            // Add a brief authored conversational gesture during actual TTS output,
            // including when Ara is simultaneously doing a requested activity.
