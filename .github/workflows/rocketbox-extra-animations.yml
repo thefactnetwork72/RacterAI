@@ -70,11 +70,6 @@ jobs:
             build/rocketbox-extra/female-extra-motions.glb \
             build/rocketbox-extra/ara-expanded.glb
           cp build/rocketbox-extra/ara-expanded.glb app/src/main/assets/ara.glb
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/assets/ara.glb
-          git commit -m "Add 44 Rocketbox female conversation and activity animations"
-          git push origin HEAD:main
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
