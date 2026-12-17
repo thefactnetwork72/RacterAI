@@ -8,7 +8,6 @@ on:
       - "scripts/combine-rocketbox-motions.mjs"
       - "scripts/merge-rocketbox.mjs"
       - "scripts/optimize-character.mjs"
-      - "app/src/main/java/com/racterai/app/MainActivity.kt"
   workflow_dispatch:
 
 permissions:
