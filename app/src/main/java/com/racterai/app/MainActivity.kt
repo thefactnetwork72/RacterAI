@@ -1270,7 +1270,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[0] = 0.0
        wideCenter[1] = 0.36 * avatarWorldScale
        wideCenter[2] = 0.0
-       val wideDistance = 1.65 * avatarWorldScale
+       val wideDistance = 1.40 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
