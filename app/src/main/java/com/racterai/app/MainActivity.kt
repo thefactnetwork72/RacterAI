@@ -26,6 +26,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -46,6 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1070,16 +1075,72 @@ private fun applyFacialMorphs(
 }
 
 @Composable
+private fun HomelyLobbyBackdrop() {
+ Canvas(Modifier.fillMaxSize()) {
+  val w = size.width
+  val h = size.height
+  drawRect(
+   brush = Brush.verticalGradient(
+    colors = listOf(Color(0xFFF5E9D8), Color(0xFFE8D5BE), Color(0xFFB98D6C)),
+    startY = 0f,
+    endY = h
+   )
+  )
+  // Warm timber floor and skirting.
+  drawRect(Color(0xFF8B6048), Offset(0f, h * 0.73f), Size(w, h * 0.27f))
+  drawRect(Color(0xFFD4B08D), Offset(0f, h * 0.715f), Size(w, h * 0.018f))
+  for (i in 0..5) {
+   val y = h * (0.78f + i * 0.045f)
+   drawLine(Color(0x33804F36), Offset(0f, y), Offset(w, y), strokeWidth = 2f)
+  }
+  // Window, curtains and soft daylight on the left wall.
+  drawRoundRect(Color(0xFF8B6652), Offset(w * 0.055f, h * 0.12f), Size(w * 0.29f, h * 0.31f), CornerRadius(18f, 18f))
+  drawRoundRect(Color(0xFFD8E8E5), Offset(w * 0.072f, h * 0.137f), Size(w * 0.256f, h * 0.276f), CornerRadius(10f, 10f))
+  drawLine(Color(0xFF9FB8B2), Offset(w * 0.20f, h * 0.14f), Offset(w * 0.20f, h * 0.41f), 5f)
+  drawLine(Color(0xFF9FB8B2), Offset(w * 0.08f, h * 0.275f), Offset(w * 0.32f, h * 0.275f), 5f)
+  drawRoundRect(Color(0xFFE9C9A8), Offset(w * 0.045f, h * 0.105f), Size(w * 0.035f, h * 0.34f), CornerRadius(12f, 12f))
+  drawRoundRect(Color(0xFFE9C9A8), Offset(w * 0.32f, h * 0.105f), Size(w * 0.035f, h * 0.34f), CornerRadius(12f, 12f))
+  // Wall art and a compact floating shelf on the right.
+  drawRoundRect(Color(0xFF8A624B), Offset(w * 0.69f, h * 0.16f), Size(w * 0.19f, h * 0.17f), CornerRadius(8f, 8f))
+  drawRoundRect(Color(0xFFEAD7BD), Offset(w * 0.704f, h * 0.175f), Size(w * 0.162f, h * 0.14f), CornerRadius(4f, 4f))
+  drawCircle(Color(0xFF78917A), 22f, Offset(w * 0.77f, h * 0.245f))
+  drawRect(Color(0xFF9B7457), Offset(w * 0.68f, h * 0.365f), Size(w * 0.23f, h * 0.018f))
+  // Cozy sofa behind the avatar.
+  drawRoundRect(Color(0xFF8B6F62), Offset(w * 0.16f, h * 0.565f), Size(w * 0.68f, h * 0.235f), CornerRadius(34f, 34f))
+  drawRoundRect(Color(0xFFB98F79), Offset(w * 0.19f, h * 0.535f), Size(w * 0.62f, h * 0.19f), CornerRadius(28f, 28f))
+  drawRoundRect(Color(0xFFD8B49A), Offset(w * 0.225f, h * 0.565f), Size(w * 0.22f, h * 0.14f), CornerRadius(18f, 18f))
+  drawRoundRect(Color(0xFFD8B49A), Offset(w * 0.555f, h * 0.565f), Size(w * 0.22f, h * 0.14f), CornerRadius(18f, 18f))
+  // Round rug and coffee table.
+  drawOval(Color(0xFFBFA58A), Offset(w * 0.12f, h * 0.76f), Size(w * 0.76f, h * 0.19f))
+  drawRoundRect(Color(0xFF81583F), Offset(w * 0.32f, h * 0.78f), Size(w * 0.36f, h * 0.065f), CornerRadius(18f, 18f))
+  drawRoundRect(Color(0xFFB98A62), Offset(w * 0.34f, h * 0.765f), Size(w * 0.32f, h * 0.045f), CornerRadius(16f, 16f))
+  // Tall indoor plant at the right edge.
+  drawRoundRect(Color(0xFF9A7254), Offset(w * 0.88f, h * 0.62f), Size(w * 0.085f, h * 0.13f), CornerRadius(10f, 10f))
+  drawLine(Color(0xFF52765A), Offset(w * 0.92f, h * 0.63f), Offset(w * 0.91f, h * 0.43f), 7f)
+  drawLine(Color(0xFF52765A), Offset(w * 0.91f, h * 0.54f), Offset(w * 0.87f, h * 0.47f), 6f)
+  drawLine(Color(0xFF52765A), Offset(w * 0.91f, h * 0.51f), Offset(w * 0.96f, h * 0.44f), 6f)
+  drawCircle(Color(0xFF66876A), 18f, Offset(w * 0.87f, h * 0.47f))
+  drawCircle(Color(0xFF789A76), 17f, Offset(w * 0.96f, h * 0.44f))
+  drawCircle(Color(0xFF5E8064), 16f, Offset(w * 0.91f, h * 0.42f))
+ }
+}
+
+@Composable
 private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
  var modelLoaded by remember { mutableStateOf(false) }
  var modelError by remember { mutableStateOf<String?>(null) }
  val currentActivity by rememberUpdatedState(activity)
 
  Box(modifier.fillMaxSize()) {
+  HomelyLobbyBackdrop()
   AndroidView<android.view.SurfaceView>(
    modifier = Modifier.fillMaxSize(),
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
+    // Render Filament transparently so the Compose living-room lobby remains visible behind Ara.
+    surface.setZOrderOnTop(true)
+    surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+    surface.setBackgroundColor(android.graphics.Color.TRANSPARENT)
     // Remove any beach-world GLB cached by older app versions.
     File(ctx.cacheDir, "racterai-low-poly-beach-scene.glb").delete()
     File(ctx.cacheDir, "racterai-low-poly-beach-scene.glb.part").delete()
@@ -1091,8 +1152,19 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      }
     })
     try {
-     val viewer = ModelViewer(surface)
+     val viewer = ModelViewer(
+      surface,
+      uiHelper = com.google.android.filament.android.UiHelper(
+       com.google.android.filament.android.UiHelper.ContextErrorPolicy.DONT_CHECK
+      ).apply { isOpaque = false }
+     )
      createdViewer = viewer
+     viewer.view.blendMode = View.BlendMode.TRANSLUCENT
+     viewer.renderer.clearOptions = viewer.renderer.clearOptions.apply {
+      clear = true
+      clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+     }
+     viewer.scene.skybox = null
 
      // Character-only scene: provide a real directional key light.
      // Removing the beach/environment also removed its illumination; PBR GLB
