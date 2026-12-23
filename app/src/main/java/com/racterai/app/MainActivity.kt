@@ -1944,8 +1944,6 @@ val animator = viewer.animator
     val handle = releasedView.tag as? FilamentRenderHandle
     if (handle != null) {
      android.view.Choreographer.getInstance().removeFrameCallback(handle.frameCallback)
-     runCatching { handle.viewer.destroy() }
-      .onFailure { Log.w("RacterAI", "Filament viewer cleanup failed", it) }
     }
     releasedView.setOnTouchListener(null)
     releasedView.tag = null
