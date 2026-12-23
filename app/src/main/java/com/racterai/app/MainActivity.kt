@@ -1117,7 +1117,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
  val currentActivity by rememberUpdatedState(activity)
 
  Box(modifier.fillMaxSize().background(Color(0xFF10151D))) {
-  HomelyLobbyBackdrop()
   AndroidView<android.view.SurfaceView>(
    modifier = Modifier.fillMaxSize(),
    factory = { ctx ->
