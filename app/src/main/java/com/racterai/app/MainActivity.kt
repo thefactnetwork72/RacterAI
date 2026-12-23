@@ -1121,10 +1121,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
    modifier = Modifier.fillMaxSize(),
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
-    // Render the real Rocketbox GLB transparently over the Compose living-room lobby.
-    surface.setZOrderOnTop(true)
-    surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-    surface.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+    // Render Rocketbox on a plain solid background; no lobby scene.
+     surface.setZOrderOnTop(false)
+     surface.holder.setFormat(android.graphics.PixelFormat.OPAQUE)
+     surface.setBackgroundColor(android.graphics.Color.rgb(16, 21, 29))
     var createdViewer: ModelViewer? = null
     var homeAvatarMotion: HomeAvatarMotion? = null
     surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
@@ -1137,7 +1137,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       surface,
       uiHelper = com.google.android.filament.android.UiHelper(
        com.google.android.filament.android.UiHelper.ContextErrorPolicy.DONT_CHECK
-      ).apply { isOpaque = false }
+      )
      )
      createdViewer = viewer
      viewer.view.blendMode = View.BlendMode.OPAQUE
