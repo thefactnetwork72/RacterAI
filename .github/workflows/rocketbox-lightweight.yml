@@ -1,0 +1,67 @@
+name: Optimize Rocketbox Female Adult 08 for Android
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rocketbox-lightweight.yml"
+      - "scripts/optimize-character.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rocketbox-lightweight
+  cancel-in-progress: false
+
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install glTF and image optimization tools
+        run: npm install --no-save @gltf-transform/core @gltf-transform/functions sharp
+      - name: Create a smaller Rocketbox GLB while preserving the rig and facial animation
+        run: |
+          node scripts/optimize-character.mjs \
+            app/src/main/assets/character.glb \
+            build-character-lightweight.glb \
+            --require-smaller
+          cp build-character-lightweight.glb app/src/main/assets/character.glb
+          test -s app/src/main/assets/character.glb
+      - name: Build Android debug APK
+        run: |
+          set -e
+          gradle --version || true
+          if [ ! -x ./gradlew ]; then
+            curl --fail --location https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+            unzip -q /tmp/gradle.zip -d /tmp
+            /tmp/gradle-8.9/bin/gradle :app:assembleDebug
+          else
+            ./gradlew :app:assembleDebug
+          fi
+      - name: Commit optimized Rocketbox model
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/character.glb
+          if git diff --cached --quiet; then
+            echo "Optimized asset matches current asset."
+          else
+            git commit -m "Add lightweight Rocketbox Female Adult 08 model"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
+      - name: Upload lightweight Rocketbox APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RacterAI-Rocketbox-Female-Adult-08-Lightweight
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
