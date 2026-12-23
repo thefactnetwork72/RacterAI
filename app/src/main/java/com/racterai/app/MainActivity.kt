@@ -1127,11 +1127,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      surface.setBackgroundColor(android.graphics.Color.rgb(16, 21, 29))
     var createdViewer: ModelViewer? = null
     var homeAvatarMotion: HomeAvatarMotion? = null
-    surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-     override fun onViewAttachedToWindow(view: android.view.View) {}
-     override fun onViewDetachedFromWindow(view: android.view.View) {
-     }
-    })
+
     try {
      val viewer = ModelViewer(
       surface,
@@ -1148,9 +1144,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      viewer.scene.skybox = null
 
      // Keep Filament's default lighting and rendering values. The skybox stays
-     // disabled so the Compose homely-lobby background remains visible behind
-     // the transparent SurfaceView. Do not add custom IBL, light intensity,
-     // light color, or exposure overrides here.
+     // disabled; the opaque renderer clears to the plain neutral background.
+     // Do not add custom IBL, light intensity, light color, or exposure overrides.
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
      // return to the same wide shot the app already used.
@@ -1203,7 +1198,6 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      var cameraToEye = wideEye.copyOf()
      var cameraToCenter = wideCenter.copyOf()
      // Character-follow camera: keep the lens aimed at Ara's normalized root anchor.
-     // The lobby remains around her while camera framing stays close and steady.
      var cameraFollowX = 0f
      var cameraFollowY = 0f
      var cameraFollowZ = 0f
@@ -1255,7 +1249,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       // Portrait targets are placed near head/shoulder level, not at the feet.
       closeDistance = maxOf(1.55, wideDistance * 0.43) * avatarWorldScale
       callCloseDistance = maxOf(1.25, wideDistance * 0.35) * avatarWorldScale
-      Log.i("RacterAI", "Lobby avatar fit: aspect=$aspect wideDistance=$wideDistance floorAnchor=0.73")
+      Log.i("RacterAI", "Avatar fit: aspect=$aspect wideDistance=$wideDistance")
       for (axis in 0..2) {
        wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
@@ -1264,7 +1258,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
-      Log.i("RacterAI", "Automatic camera framing " + width + "x" + height + " wide=" + wideDistance)
+      Log.i("RacterAI", "Filament camera fit " + width + "x" + height + " wide=" + wideDistance)
      }
 
      try {
@@ -1343,22 +1337,19 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        wideCenter[0] = 0.0
        wideCenter[1] = -0.48 * avatarWorldScale
        wideCenter[2] = 0.0
-       var wideDistance = 2.05 * avatarWorldScale
-       for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
        closeCenter[1] = 0.55 * avatarWorldScale
        closeCenter[2] = 0.0
-       for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
        // Extra-close: video-call portrait, with face and shoulder line visible.
        callCloseCenter[0] = 0.0
        callCloseCenter[1] = 0.55 * avatarWorldScale
        callCloseCenter[2] = 0.0
-       for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-       // Portrait views retain a gentle near-level angle for face framing.
-       wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
-       closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
-       callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
+       // Recompute fit AFTER normalization and target calibration. A hard-coded
+       // 2.05 m reset overrode aspect-ratio fit and could clip the avatar.
+       lastCameraWidth = 0
+       lastCameraHeight = 0
+       updateAutomaticCameraFraming()
        // Keep the normalized root transform so conversation-driven room movement
        // can move Ara through the furnished apartment without replacing her model.
        val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
@@ -1931,6 +1922,15 @@ val animator = viewer.animator
 
      surface.tag = FilamentRenderHandle(viewer, frame)
      surface.setOnTouchListener(viewer)
+     surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+      override fun onViewAttachedToWindow(view: android.view.View) {
+       choreographer.removeFrameCallback(frame)
+       choreographer.postFrameCallback(frame)
+      }
+      override fun onViewDetachedFromWindow(view: android.view.View) {
+       choreographer.removeFrameCallback(frame)
+      }
+     })
      surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
     } catch (error: Throwable) {
       // ModelViewer 1.70 disposes native resources when its SurfaceView detaches.
@@ -1944,7 +1944,10 @@ val animator = viewer.animator
     val handle = releasedView.tag as? FilamentRenderHandle
     if (handle != null) {
      android.view.Choreographer.getInstance().removeFrameCallback(handle.frameCallback)
+     runCatching { handle.viewer.destroy() }
+      .onFailure { Log.w("RacterAI", "Filament viewer cleanup failed", it) }
     }
+    releasedView.setOnTouchListener(null)
     releasedView.tag = null
    }
   )
