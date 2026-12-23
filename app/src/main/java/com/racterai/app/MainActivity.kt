@@ -108,6 +108,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   tts = TextToSpeech(this, this)
   setContent { AraHome({ speak(it) }, { startListening() }, { stopVoice() }, { stopSpeechOutput() }) }
  }
+ override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+  if (requestCode == 701) {
+   if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+    pendingVoiceError = null
+    startListening()
+   } else {
+    recognizerActive = false
+    pendingVoiceError = "Microphone permission is required to use voice mode."
+    audioState = "error"
+   }
+  }
+ }
  override fun onInit(status: Int) {
   speechReady = status == TextToSpeech.SUCCESS
   if (!speechReady) {
