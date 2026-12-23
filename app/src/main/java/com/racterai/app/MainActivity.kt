@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -386,7 +385,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
  }
  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
   if (granted) onListen() else {
-   micOn = false; voiceMode = false; videoMode = false; avatarActivity = "idle"
+   micOn = false; voiceMode = false; avatarActivity = "idle"
    micAudioState = "error"
    MainActivity.audioState = "error"
    Toast.makeText(context, "Microphone permission is required", Toast.LENGTH_SHORT).show()
@@ -1164,59 +1163,6 @@ private fun HomelyLobbyBackdrop() {
 
 
 @Composable
-private fun LightweightAraAvatar() {
- Canvas(Modifier.fillMaxSize()) {
-  val w = size.width
-  val h = size.height
-  val cx = w * 0.50f
-  val headY = h * 0.355f
-  val headR = w * 0.075f
-  val gownTop = h * 0.425f
-  val floorY = h * 0.755f
-
-  // Soft shadow grounds the character in the room.
-  drawOval(Color(0x553C2924), Offset(cx - w * 0.14f, floorY - h * 0.012f), Size(w * 0.28f, h * 0.025f))
-
-  // Long solid-red gown, shaped as a simple low-poly silhouette.
-  val gown = android.graphics.Path().apply {
-   moveTo(cx - w * 0.055f, gownTop)
-   lineTo(cx + w * 0.055f, gownTop)
-   lineTo(cx + w * 0.095f, h * 0.57f)
-   lineTo(cx + w * 0.145f, floorY)
-   lineTo(cx - w * 0.145f, floorY)
-   lineTo(cx - w * 0.095f, h * 0.57f)
-   close()
-  }
-  drawPath(gown.asComposePath(), Color(0xFFB9474D))
-  drawPath(gown.asComposePath(), Color(0xFF7F2935), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.004f))
-  drawRoundRect(Color(0xFFD46A68), Offset(cx - w * 0.055f, gownTop + h * 0.015f), Size(w * 0.11f, h * 0.12f), CornerRadius(w * 0.025f, w * 0.025f))
-
-  // Arms and hands.
-  drawLine(Color(0xFFB97861), Offset(cx - w * 0.06f, gownTop + h * 0.025f), Offset(cx - w * 0.12f, h * 0.565f), strokeWidth = w * 0.027f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-  drawLine(Color(0xFFB97861), Offset(cx + w * 0.06f, gownTop + h * 0.025f), Offset(cx + w * 0.12f, h * 0.565f), strokeWidth = w * 0.027f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-  drawCircle(Color(0xFFC98B72), w * 0.014f, Offset(cx - w * 0.12f, h * 0.565f))
-  drawCircle(Color(0xFFC98B72), w * 0.014f, Offset(cx + w * 0.12f, h * 0.565f))
-
-  // Neck and face.
-  drawRoundRect(Color(0xFFC98B72), Offset(cx - w * 0.022f, headY + headR * 0.70f), Size(w * 0.044f, h * 0.055f), CornerRadius(w * 0.012f, w * 0.012f))
-  drawOval(Color(0xFFC98B72), Offset(cx - headR * 0.82f, headY - headR), Size(headR * 1.64f, headR * 2.05f))
-
-  // Long dark hair and braided bun silhouette.
-  drawOval(Color(0xFF17151A), Offset(cx - headR * 1.02f, headY - headR * 1.16f), Size(headR * 2.04f, headR * 2.42f))
-  drawOval(Color(0xFFC98B72), Offset(cx - headR * 0.72f, headY - headR * 0.80f), Size(headR * 1.44f, headR * 1.66f))
-  drawOval(Color(0xFF17151A), Offset(cx - headR * 0.78f, headY - headR * 1.02f), Size(headR * 1.56f, headR * 0.70f))
-  drawCircle(Color(0xFF17151A), headR * 0.34f, Offset(cx + headR * 0.70f, headY - headR * 0.82f))
-  drawLine(Color(0xFF17151A), Offset(cx - headR * 0.78f, headY - headR * 0.25f), Offset(cx - headR * 0.88f, headY + headR * 1.55f), strokeWidth = headR * 0.30f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-  drawLine(Color(0xFF17151A), Offset(cx + headR * 0.78f, headY - headR * 0.25f), Offset(cx + headR * 0.88f, headY + headR * 1.55f), strokeWidth = headR * 0.30f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-
-  // Face details.
-  drawCircle(Color(0xFF30201D), headR * 0.075f, Offset(cx - headR * 0.30f, headY + headR * 0.02f))
-  drawCircle(Color(0xFF30201D), headR * 0.075f, Offset(cx + headR * 0.30f, headY + headR * 0.02f))
-  drawLine(Color(0xFF8D5148), Offset(cx - headR * 0.13f, headY + headR * 0.55f), Offset(cx + headR * 0.13f, headY + headR * 0.55f), strokeWidth = headR * 0.045f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
- }
-}
-
-@Composable
 private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
  var modelLoaded by remember { mutableStateOf(false) }
  var modelError by remember { mutableStateOf<String?>(null) }
@@ -1224,14 +1170,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
 
  Box(modifier.fillMaxSize()) {
   HomelyLobbyBackdrop()
-  // Always-visible lightweight offline avatar behind the transparent Filament surface.
-  // This keeps the video-call screen populated even if a device cannot render the GLB.
-  LightweightAraAvatar()
   AndroidView<android.view.SurfaceView>(
    modifier = Modifier.fillMaxSize(),
    factory = { ctx ->
     val surface = android.view.SurfaceView(ctx)
-    // Render Filament transparently so the Compose living-room lobby remains visible behind Ara.
+    // Render the real Rocketbox GLB transparently over the Compose living-room lobby.
     surface.setZOrderOnTop(true)
     surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
     surface.setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -1507,11 +1450,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
        Log.i("RacterAI", "Eye nodes discovered: " + eyeNodes.joinToString(","))
        modelLoaded = true
        modelError = null
-       Log.i("RacterAI", "Ara female preset GLB loaded: ${modelByteCount} bytes")
+       Log.i("RacterAI", "Rocketbox Female Adult 08 GLB loaded: ${modelByteCount} bytes")
      } catch (error: Throwable) {
       modelLoaded = false
       modelError = error.message ?: error.javaClass.simpleName
-      Log.e("RacterAI", "Ara model load failed", error)
+      Log.e("RacterAI", "Rocketbox Female Adult 08 model load failed", error)
      }
 
      val frame = object : android.view.Choreographer.FrameCallback {
@@ -2064,11 +2007,11 @@ val animator = viewer.animator
    horizontalAlignment = Alignment.CenterHorizontally
   ) {
    Box(Modifier.size(150.dp).clip(CircleShape).background(Color(0xFF293447)), contentAlignment = Alignment.Center) {
-    Icon(Icons.Default.Face3, null, tint = Accent, modifier = Modifier.size(92.dp))
+    CircularProgressIndicator(color = Accent, strokeWidth = 3.dp)
    }
    Spacer(Modifier.height(18.dp))
-   Text(if (modelError == null) "Ara 3D model loading…" else "Ara 3D load failed", color = Color.White, fontWeight = FontWeight.SemiBold)
-   Text(modelError ?: "Please wait while Filament loads the character.", color = Color.LightGray, fontSize = 11.sp)
+   Text(if (modelError == null) "Connecting to Rocketbox 3D avatar…" else "Rocketbox 3D avatar could not load", color = Color.White, fontWeight = FontWeight.SemiBold)
+   Text(modelError ?: "Loading character.glb in Filament. The 3D model will appear here automatically.", color = Color.LightGray, fontSize = 11.sp)
   }
  }
 }
