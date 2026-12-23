@@ -1208,6 +1208,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // return to the same wide shot the app already used.
      // Ara uses a 1.0f uniform scale after unit-cube normalization.
      // Camera framing, ground alignment and world travel use the same scale.
+     // ModelViewer.transformToUnitCube() supplies the model scale; keep the
+     // asset at its normalized size and fit the lens to the lobby floor line.
      val avatarWorldScale = 1.0f
      val camera = viewer.camera
      val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
@@ -1227,16 +1229,16 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       wideEye[2] + wideForward[2]
      )
      // These targets are recalibrated after transformToUnitCube() normalizes Ara.
-     val closeCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     var closeDistance = 0.76 * avatarWorldScale
+     val closeCenter = doubleArrayOf(0.0, 0.55 * avatarWorldScale, 0.0)
+     var closeDistance = 1.55 * avatarWorldScale
      val closeEye = doubleArrayOf(
       closeCenter[0] - wideForward[0] * closeDistance,
       closeCenter[1] - wideForward[1] * closeDistance,
       closeCenter[2] - wideForward[2] * closeDistance
      )
      // Periodically move into a true video-call portrait while she is speaking.
-     val callCloseCenter = doubleArrayOf(0.0, -0.34 * avatarWorldScale, 0.0)
-     var callCloseDistance = 0.54 * avatarWorldScale
+     val callCloseCenter = doubleArrayOf(0.0, 0.55 * avatarWorldScale, 0.0)
+     var callCloseDistance = 1.25 * avatarWorldScale
      val callCloseEye = doubleArrayOf(
       callCloseCenter[0] - wideForward[0] * callCloseDistance,
       callCloseCenter[1] - wideForward[1] * callCloseDistance,
@@ -1294,11 +1296,18 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       val fovDegrees = 35.0
       camera.setProjection(fovDegrees, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
       val halfFovTangent = kotlin.math.tan(Math.toRadians(fovDegrees / 2.0))
-      val verticalFit = 0.62 / halfFovTangent
-      val horizontalFit = (0.36 / aspect) / halfFovTangent
-      wideDistance = maxOf(verticalFit, horizontalFit, 1.65) * avatarWorldScale
-      closeDistance = maxOf(0.82, wideDistance * 0.43) * avatarWorldScale
-      callCloseDistance = maxOf(0.64, wideDistance * 0.31) * avatarWorldScale
+      // transformToUnitCube() normalizes the avatar so its tallest dimension is
+      // approximately 2 world units. Fit the complete body with a 12% safety
+      // margin, and reserve a little extra horizontal room on narrow phones.
+      val normalizedHalfHeight = 1.0
+      val normalizedHalfWidth = 0.42
+      val verticalFit = (normalizedHalfHeight * 1.12) / halfFovTangent
+      val horizontalFit = (normalizedHalfWidth * 1.12 / aspect) / halfFovTangent
+      wideDistance = maxOf(verticalFit, horizontalFit, 3.45) * avatarWorldScale
+      // Portrait targets are placed near head/shoulder level, not at the feet.
+      closeDistance = maxOf(1.55, wideDistance * 0.43) * avatarWorldScale
+      callCloseDistance = maxOf(1.25, wideDistance * 0.35) * avatarWorldScale
+      Log.i("RacterAI", "Lobby avatar fit: aspect=$aspect wideDistance=$wideDistance floorAnchor=0.73")
       for (axis in 0..2) {
        wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
@@ -1378,24 +1387,24 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
         require(validatedRenderableCount > 0) { "character.glb loaded but contains no renderable meshes" }
         Log.i("RacterAI", "Validated character renderables: " + validatedRenderableCount)
        // Calibrate all camera presets only AFTER the avatar has been normalized.
-       // ModelViewer's pre-load camera is not a reliable full-body framing and
-       // the normalized Ara model spans roughly one world unit in height.
+       // The normalized avatar is about two units tall; its feet should land
+       // close to the lobby floor line (73% down the screen), with headroom above.
        // Both wide and close shots use a level camera at Ara's eye height.
        // At this height, the wide lens distance frames half-legs through head,
        // while the closer distance crops naturally to shoulders and face.
        wideCenter[0] = 0.0
-       wideCenter[1] = -0.18 * avatarWorldScale
+       wideCenter[1] = -0.48 * avatarWorldScale
        wideCenter[2] = 0.0
        var wideDistance = 2.05 * avatarWorldScale
        for (axis in 0..2) wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
        // Conversation close-up: keep the lens at eye level, showing shoulders and face.
        closeCenter[0] = 0.0
-       closeCenter[1] = -0.18 * avatarWorldScale
+       closeCenter[1] = 0.55 * avatarWorldScale
        closeCenter[2] = 0.0
        for (axis in 0..2) closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
        // Extra-close: video-call portrait, with face and shoulder line visible.
        callCloseCenter[0] = 0.0
-       callCloseCenter[1] = -0.18 * avatarWorldScale
+       callCloseCenter[1] = 0.55 * avatarWorldScale
        callCloseCenter[2] = 0.0
        for (axis in 0..2) callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
        // Portrait views retain a gentle near-level angle for face framing.
