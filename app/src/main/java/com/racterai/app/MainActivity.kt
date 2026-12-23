@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  @Volatile private var recognizerActive = false
  @Volatile private var bargeInTriggered = false
  @Volatile private var recognizerGeneration = 0
+ @Volatile private var ttsSpeaking = false
  private var speechReady = false
  private var queuedSpeech: String? = null
  override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,15 +120,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    .build())
   tts?.setSpeechRate(1.0f)
   tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-   override fun onStart(utteranceId: String?) { MainActivity.audioState = "output" }
+   override fun onStart(utteranceId: String?) {
+    ttsSpeaking = true
+    MainActivity.audioState = if (recognizerActive) "duplex" else "output"
+   }
    override fun onDone(utteranceId: String?) {
-    MainActivity.audioState = "idle"
+    ttsSpeaking = false
+    MainActivity.audioState = if (recognizerActive) "input" else "idle"
     MainActivity.currentViseme = -1
     MainActivity.currentExpression = "neutral"
    }
    @Deprecated("Deprecated in Java")
    override fun onError(utteranceId: String?) {
-    MainActivity.audioState = "error"
+    ttsSpeaking = false
+    MainActivity.audioState = if (recognizerActive) "input" else "error"
     MainActivity.currentViseme = -1
     MainActivity.currentExpression = "neutral"
    }
@@ -179,28 +185,36 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
   val locale = if (selectedLanguage == "English") Locale("en", "IN") else Locale("hi", "IN")
   val languageResult = tts?.setLanguage(locale)
   if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.getDefault())
-  // Half-duplex turn-taking: never keep SpeechRecognizer active while TTS speaks.
-  // Cancel the current recognition session and invalidate any late callbacks.
-  recognizerGeneration++
-  recognizer?.cancel()
-  recognizerActive = false
+  // Keep recognition active during TTS. Partial results may interrupt speech
+  // when they contain words that are not simply an echo of the current reply.
   bargeInTriggered = false
-  audioState = "output"
+  ttsSpeaking = true
+  audioState = if (recognizerActive) "duplex" else "output"
   if (!speechReady) { queuedSpeech = text; return }
   val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH,
    Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }, "ara_reply")
   if (result == TextToSpeech.ERROR) {
+   ttsSpeaking = false
    audioState = "error"
    currentViseme = -1
    Toast.makeText(this, "Voice output failed. Phone ka Text-to-speech engine check karein.", Toast.LENGTH_LONG).show()
   }
  }
- private fun stopSpeechOutput() { tts?.stop(); currentSpeechText = ""; currentViseme = -1; currentExpression = "neutral"; if (!recognizerActive) audioState = "idle" }
- private fun stopVoice() { ++recognizerGeneration; recognizer?.cancel(); recognizerActive = false; bargeInTriggered = false; tts?.stop(); currentSpeechText = ""; currentViseme = -1; currentExpression = "neutral"; pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
+ private fun stopSpeechOutput() { tts?.stop(); ttsSpeaking = false; currentSpeechText = ""; currentViseme = -1; currentExpression = "neutral"; audioState = if (recognizerActive) "input" else "idle" }
+ private fun stopVoice() { ++recognizerGeneration; recognizer?.cancel(); recognizerActive = false; ttsSpeaking = false; bargeInTriggered = false; tts?.stop(); currentSpeechText = ""; currentViseme = -1; currentExpression = "neutral"; pendingVoiceText = null; pendingVoiceError = null; audioState = "idle" }
+ private fun normalizedVoiceWords(value: String): Set<String> = value.lowercase(Locale.ROOT)
+  .replace(Regex("[^\\p{L}\\p{N} ]"), " ").split(Regex("\\s+")).filter { it.length >= 2 }.toSet()
+ private fun isLikelyUserInterruption(transcript: String): Boolean {
+  val heard = normalizedVoiceWords(transcript)
+  if (heard.isEmpty()) return false
+  val spoken = normalizedVoiceWords(MainActivity.currentSpeechText)
+  if (spoken.isEmpty()) return true
+  val overlap = heard.count { it in spoken }.toFloat() / heard.size.toFloat()
+  return (heard.size >= 2 && overlap < 0.35f) || (heard.size == 1 && overlap == 0f && transcript.trim().length >= 3)
+ }
  private fun startListening() {
-  // Recognition is strictly paused during AI speech to prevent TTS from
-  // being cut off by microphone callbacks or the live-session retry loop.
-  if (recognizerActive || MainActivity.audioState == "input" || MainActivity.audioState == "output") return
+  // Keep the platform recognizer running during TTS to allow barge-in.
+  if (recognizerActive) return
   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701); return
   }
@@ -218,11 +232,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
    sr.setRecognitionListener(object : RecognitionListener {
     override fun onReadyForSpeech(params: Bundle?) {
      if (sessionId != recognizerGeneration) return
-     if (MainActivity.audioState != "output") MainActivity.audioState = "input"
+     MainActivity.audioState = if (ttsSpeaking) "duplex" else "input"
     }
     override fun onBeginningOfSpeech() {
-     if (sessionId != recognizerGeneration || MainActivity.audioState == "output") return
-     MainActivity.audioState = "input"
+     if (sessionId != recognizerGeneration) return
+     MainActivity.audioState = if (ttsSpeaking) "duplex" else "input"
     }
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
@@ -230,7 +244,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onError(error: Int) {
      if (sessionId != recognizerGeneration) return
      recognizerActive = false
-     if (MainActivity.audioState == "output") return
+     if (ttsSpeaking) { MainActivity.audioState = "output"; return }
      MainActivity.audioState = "error"
      // No toast/beep: recoverable recognizer timeouts are retried silently by the live-session loop.
      pendingVoiceError = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Microphone permission is required." else null
@@ -238,15 +252,40 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onResults(results: Bundle?) {
      if (sessionId != recognizerGeneration) return
      recognizerActive = false
-     pendingVoiceText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-     if (pendingVoiceText.isNullOrBlank()) {
-      if (MainActivity.audioState != "output") MainActivity.audioState = "error"
-      pendingVoiceError = null
-     } else MainActivity.audioState = "idle"
+     val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+     if (ttsSpeaking) {
+      if (!transcript.isNullOrBlank() && isLikelyUserInterruption(transcript)) {
+       bargeInTriggered = true
+       tts?.stop()
+       ttsSpeaking = false
+       currentSpeechText = ""
+       currentViseme = -1
+       audioState = "input"
+       pendingVoiceText = transcript
+      } else audioState = "output"
+     } else {
+      pendingVoiceText = transcript
+      if (pendingVoiceText.isNullOrBlank()) {
+       audioState = "error"
+       pendingVoiceError = null
+      } else audioState = "idle"
+     }
     }
     override fun onPartialResults(partialResults: Bundle?) {
-     if (sessionId != recognizerGeneration || MainActivity.audioState == "output") return
-     // Partial speech is only collected while Ara is listening; it never interrupts TTS.
+     if (sessionId != recognizerGeneration) return
+     val transcript = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+     if (ttsSpeaking && !bargeInTriggered && !transcript.isNullOrBlank() && isLikelyUserInterruption(transcript)) {
+      bargeInTriggered = true
+      tts?.stop()
+      ttsSpeaking = false
+      currentSpeechText = ""
+      currentViseme = -1
+      MainActivity.audioState = "input"
+      MainActivity.pendingVoiceText = transcript
+      ++recognizerGeneration
+      recognizerActive = false
+      recognizer?.cancel()
+     } else if (ttsSpeaking) MainActivity.audioState = "duplex"
     }
     override fun onEvent(eventType: Int, params: Bundle?) {}
    })
@@ -494,7 +533,8 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // Keep the live-call switch enabled for the whole conversation. Android's
    // SpeechRecognizer is turn-based, so reopen it after each completed turn;
    // this is automatic and never asks the user to tap the mic again.
-   if ((videoMode || voiceMode) && micOn && !busy && MainActivity.audioState == "idle" &&
+   if ((videoMode || voiceMode) && micOn && !busy &&
+       (MainActivity.audioState == "idle" || (MainActivity.audioState == "output" || MainActivity.audioState == "duplex") || MainActivity.audioState == "duplex") &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
     avatarActivity = if (conversationActivity != "idle") conversationActivity else if (conversationPosture == "sitting") "sitting" else if (conversationPosture == "lying") "lying_down" else "listening"
     onListen()
@@ -560,7 +600,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text(name.ifBlank { "You" }, color = primaryText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode", color = secondaryText, fontSize = 11.sp)
+        Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if ((micAudioState == "output" || micAudioState == "duplex")) "Listening & speaking…" else if (micOn) "Listening…" else "Video mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
@@ -599,7 +639,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text(name.ifBlank { "You" }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (imageGenerating) "Voice mode • Generating image…" else if (micAudioState == "output") "Voice mode • Speaking…" else "Voice mode • Listening…" } else if (imageGenerating) "Chat mode • Generating image…" else "Chat mode", color = secondaryText, fontSize = 11.sp)
+        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (imageGenerating) "Voice mode • Generating image…" else if ((micAudioState == "output" || micAudioState == "duplex")) "Voice mode • Listening & speaking…" else "Voice mode • Listening…" } else if (imageGenerating) "Chat mode • Generating image…" else "Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = {
@@ -765,7 +805,7 @@ private fun AudioMicButton(audioState: String, voiceMode: Boolean, onClick: () -
  val active = voiceMode || audioState != "idle"
  val outline = when (audioState) {
   "input" -> Color(0xFF22C55E)
-  "output" -> Color(0xFF3B82F6)
+  "output", "duplex" -> Color(0xFF3B82F6)
   "error" -> Color(0xFFEF4444)
   else -> if (voiceMode) Color(0xFF22C55E) else Color.Transparent
  }
@@ -783,7 +823,7 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
  val audioActive = label == "Mic" && audioState != "idle"
  val audioOutline = when (audioState) {
   "input" -> Color(0xFF22C55E)
-  "output" -> Color(0xFF3B82F6)
+  "output", "duplex" -> Color(0xFF3B82F6)
   "error" -> Color(0xFFEF4444)
   else -> Color.Transparent
  }
@@ -1689,7 +1729,7 @@ val animator = viewer.animator
            val neutralName = if (neutralIdle >= 0) animator.getAnimationName(neutralIdle) else "none"
            Log.i("RacterAI", "Activity changed to $currentActivity; neutral animation=$neutralName")
           }
-          val isSpeakingAction = actionKey == "speaking" || MainActivity.audioState == "output"
+          val isSpeakingAction = actionKey == "speaking" || (MainActivity.audioState == "output" || MainActivity.audioState == "duplex")
           if (actionKey in setOf("listening", "thinking", "idle")) {
            // Always actively apply the filtered neutral clip on entry. Leaving
            // selectedAnimation=-1 preserves the previous gesture's last bone pose,
@@ -1837,7 +1877,7 @@ val animator = viewer.animator
         // while Ara speaks; during activities use the full-body wide shot and
         // smoothly track her moving root, with a subtle elevated trailing view.
         val isSpeakingNow = currentActivity.startsWith("speaking", ignoreCase = true) ||
-         MainActivity.audioState == "output"
+         (MainActivity.audioState == "output" || MainActivity.audioState == "duplex")
         if (isSpeakingNow && !wasSpeaking) speechStartNanos = frameTimeNanos
         if (!isSpeakingNow) speechStartNanos = 0L
         wasSpeaking = isSpeakingNow
