@@ -68,6 +68,7 @@ import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.View
 import com.google.android.filament.utils.ModelViewer
+import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1201,8 +1202,24 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      }
      viewer.scene.skybox = null
 
-     // Character-only scene: provide a real directional key light.
-     // materials otherwise render nearly black in an empty Filament scene.
+     // The Android build downloads Filament's studio IBL, but it must also be
+     // attached to the scene. Without indirect/environment lighting, the
+     // Rocketbox PBR skin and clothing can render extremely dark or appear absent.
+     // Keep the skybox disabled so the Compose homely-lobby backdrop stays visible.
+     try {
+      val studioIbl = KTX1Loader.createIndirectLight(
+       viewer.engine,
+       readAssetDirect(ctx, "default_env_ibl.ktx")
+      )
+      studioIbl.intensity = 30_000.0f
+      viewer.scene.indirectLight = studioIbl
+      Log.i("RacterAI", "Filament studio image-based lighting attached")
+     } catch (iblError: Throwable) {
+      Log.e("RacterAI", "Studio IBL unavailable; continuing with directional lights", iblError)
+     }
+
+     // Character-only scene: provide a real directional key light plus the
+     // studio IBL fill. The key light preserves shape when the IBL is unavailable.
      val characterKeyLight = EntityManager.get().create()
      LightManager.Builder(LightManager.Type.DIRECTIONAL)
       .color(1.0f, 0.96f, 0.90f)
