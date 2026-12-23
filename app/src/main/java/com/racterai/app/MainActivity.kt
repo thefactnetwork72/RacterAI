@@ -1116,7 +1116,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
  var modelError by remember { mutableStateOf<String?>(null) }
  val currentActivity by rememberUpdatedState(activity)
 
- Box(modifier.fillMaxSize()) {
+ Box(modifier.fillMaxSize().background(Color(0xFF10151D))) {
   HomelyLobbyBackdrop()
   AndroidView<android.view.SurfaceView>(
    modifier = Modifier.fillMaxSize(),
@@ -1141,7 +1141,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
       ).apply { isOpaque = false }
      )
      createdViewer = viewer
-     viewer.view.blendMode = View.BlendMode.TRANSLUCENT
+     viewer.view.blendMode = View.BlendMode.OPAQUE
      viewer.renderer.clearOptions = viewer.renderer.clearOptions.apply {
       clear = true
       clearColor = floatArrayOf(0.035f, 0.045f, 0.065f, 1f)
