@@ -534,7 +534,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
    // SpeechRecognizer is turn-based, so reopen it after each completed turn;
    // this is automatic and never asks the user to tap the mic again.
    if ((videoMode || voiceMode) && micOn && !busy &&
-       (MainActivity.audioState == "idle" || (MainActivity.audioState == "output" || MainActivity.audioState == "duplex") || MainActivity.audioState == "duplex") &&
+       (MainActivity.audioState == "idle" || MainActivity.audioState == "output" || MainActivity.audioState == "duplex") &&
        MainActivity.pendingVoiceText.isNullOrBlank() && MainActivity.pendingVoiceError.isNullOrBlank()) {
     avatarActivity = if (conversationActivity != "idle") conversationActivity else if (conversationPosture == "sitting") "sitting" else if (conversationPosture == "lying") "lying_down" else "listening"
     onListen()
@@ -600,7 +600,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text(name.ifBlank { "You" }, color = primaryText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if ((micAudioState == "output" || micAudioState == "duplex")) "Listening & speaking…" else if (micOn) "Listening…" else "Video mode", color = secondaryText, fontSize = 11.sp)
+        Text(if (busy) "Thinking…" else if (imageGenerating) "Generating image…" else if (micAudioState == "duplex") "Listening & speaking…" else if (micAudioState == "output") "Speaking…" else if (micOn) "Listening…" else "Video mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Configuration", tint = primaryText) }
@@ -639,7 +639,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
        Spacer(Modifier.width(10.dp))
        Column {
         Text(name.ifBlank { "You" }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (imageGenerating) "Voice mode • Generating image…" else if ((micAudioState == "output" || micAudioState == "duplex")) "Voice mode • Listening & speaking…" else "Voice mode • Listening…" } else if (imageGenerating) "Chat mode • Generating image…" else "Chat mode", color = secondaryText, fontSize = 11.sp)
+        Text(if (voiceMode) { if (busy) "Voice mode • Thinking…" else if (imageGenerating) "Voice mode • Generating image…" else if (micAudioState == "duplex") "Voice mode • Listening & speaking…" else if (micAudioState == "output") "Voice mode • Speaking…" else "Voice mode • Listening…" } else if (imageGenerating) "Chat mode • Generating image…" else "Chat mode", color = secondaryText, fontSize = 11.sp)
        }
       }
       IconButton(onClick = {
@@ -804,8 +804,8 @@ private fun AudioMicButton(audioState: String, voiceMode: Boolean, onClick: () -
  val pulse by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "micInputAlpha")
  val active = voiceMode || audioState != "idle"
  val outline = when (audioState) {
-  "input" -> Color(0xFF22C55E)
-  "output", "duplex" -> Color(0xFF3B82F6)
+  "input", "duplex" -> Color(0xFF22C55E)
+  "output" -> Color(0xFF3B82F6)
   "error" -> Color(0xFFEF4444)
   else -> if (voiceMode) Color(0xFF22C55E) else Color.Transparent
  }
@@ -822,8 +822,8 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
  val pulse by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "audioOutlineAlpha")
  val audioActive = label == "Mic" && audioState != "idle"
  val audioOutline = when (audioState) {
-  "input" -> Color(0xFF22C55E)
-  "output", "duplex" -> Color(0xFF3B82F6)
+  "input", "duplex" -> Color(0xFF22C55E)
+  "output" -> Color(0xFF3B82F6)
   "error" -> Color(0xFFEF4444)
   else -> Color.Transparent
  }
