@@ -1207,10 +1207,11 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      // Rocketbox PBR skin and clothing can render extremely dark or appear absent.
      // Keep the skybox disabled so the Compose homely-lobby backdrop stays visible.
      try {
-      val studioIbl = KTX1Loader.createIndirectLight(
+      val studioIblBundle = KTX1Loader.createIndirectLight(
        viewer.engine,
        readAssetDirect(ctx, "default_env_ibl.ktx")
       )
+      val studioIbl = studioIblBundle.indirectLight
       studioIbl.intensity = 30_000.0f
       viewer.scene.indirectLight = studioIbl
       Log.i("RacterAI", "Filament studio image-based lighting attached")
