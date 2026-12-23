@@ -15,7 +15,7 @@ Native Android Kotlin + Jetpack Compose companion with a Google Filament 3D avat
 
 ## Voice-mode limitation
 
-The current implementation uses Android's turn-based `SpeechRecognizer`. It pauses recognition while Ara speaks, then automatically starts listening again after the reply. This is automatic turn-taking, **not true full-duplex audio**. Reliable simultaneous listening and speaking needs a streaming speech-input/audio-session implementation with echo handling; it must not be described as full-duplex yet.
+The current implementation keeps Android's turn-based `SpeechRecognizer` active while TextToSpeech speaks and uses partial-result filtering to stop Ara when a likely user interruption is detected (barge-in). Recognition sessions are reopened automatically after each result or recoverable timeout. This is **interruptible concurrent listening**, not studio-grade full-duplex: Android's platform recognizer does not expose a guaranteed acoustic-echo-cancellation path for this app, so speaker echo and device-specific recognition behavior still need real-device testing. A production-grade full-duplex upgrade should use a streaming audio stack with echo cancellation.
 
 ## Avatar animation requirements
 
