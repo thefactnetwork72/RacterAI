@@ -59,16 +59,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.android.filament.Camera
-import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
-import com.google.android.filament.LightManager
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.View
 import com.google.android.filament.utils.ModelViewer
-import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1202,35 +1199,10 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      }
      viewer.scene.skybox = null
 
-     // The Android build downloads Filament's studio IBL, but it must also be
-     // attached to the scene. Without indirect/environment lighting, the
-     // Rocketbox PBR skin and clothing can render extremely dark or appear absent.
-     // Keep the skybox disabled so the Compose homely-lobby backdrop stays visible.
-     try {
-      val studioIblBundle = KTX1Loader.createIndirectLight(
-       viewer.engine,
-       readAssetDirect(ctx, "default_env_ibl.ktx")
-      )
-      val studioIbl = studioIblBundle.indirectLight
-      studioIbl.intensity = 30_000.0f
-      viewer.scene.indirectLight = studioIbl
-      Log.i("RacterAI", "Filament studio image-based lighting attached")
-     } catch (iblError: Throwable) {
-      Log.e("RacterAI", "Studio IBL unavailable; continuing with directional lights", iblError)
-     }
-
-     // Character-only scene: provide a real directional key light plus the
-     // studio IBL fill. The key light preserves shape when the IBL is unavailable.
-     val characterKeyLight = EntityManager.get().create()
-     LightManager.Builder(LightManager.Type.DIRECTIONAL)
-      .color(1.0f, 0.96f, 0.90f)
-      .intensity(100_000.0f)
-      .direction(-0.25f, -1.0f, -0.35f)
-      .castShadows(true)
-      .build(viewer.engine, characterKeyLight)
-     viewer.scene.addEntity(characterKeyLight)
-     Log.i("RacterAI", "Character directional light initialized")
-
+     // Keep Filament's default lighting and rendering values. The skybox stays
+     // disabled so the Compose homely-lobby background remains visible behind
+     // the transparent SurfaceView. Do not add custom IBL, light intensity,
+     // light color, or exposure overrides here.
      // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
      // Save the exact initial ModelViewer framing so all non-speaking activities
      // return to the same wide shot the app already used.
