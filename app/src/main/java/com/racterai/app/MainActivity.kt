@@ -1115,813 +1115,105 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
  var modelLoaded by remember { mutableStateOf(false) }
  var modelError by remember { mutableStateOf<String?>(null) }
  val currentActivity by rememberUpdatedState(activity)
-
  Box(modifier.fillMaxSize().background(Color(0xFF10151D))) {
-  AndroidView<android.view.SurfaceView>(
+  AndroidView(
    modifier = Modifier.fillMaxSize(),
-   factory = { ctx ->
-    val surface = android.view.SurfaceView(ctx)
-    // Render Rocketbox on a plain solid background; no lobby scene.
-     surface.setZOrderOnTop(false)
-     surface.holder.setFormat(android.graphics.PixelFormat.OPAQUE)
-     surface.setBackgroundColor(android.graphics.Color.rgb(16, 21, 29))
-    var createdViewer: ModelViewer? = null
-    var homeAvatarMotion: HomeAvatarMotion? = null
-
+   factory = { context ->
+    val surface = android.view.SurfaceView(context).apply {
+     holder.setFormat(android.graphics.PixelFormat.OPAQUE)
+     setZOrderOnTop(false)
+     setBackgroundColor(android.graphics.Color.rgb(16, 21, 29))
+    }
+    val choreographer = android.view.Choreographer.getInstance()
     try {
-     val viewer = ModelViewer(
-      surface,
-      uiHelper = com.google.android.filament.android.UiHelper(
-       com.google.android.filament.android.UiHelper.ContextErrorPolicy.DONT_CHECK
-      )
-     )
-     createdViewer = viewer
+     val viewer = ModelViewer(surface, uiHelper = com.google.android.filament.android.UiHelper(
+      com.google.android.filament.android.UiHelper.ContextErrorPolicy.DONT_CHECK
+     ))
      viewer.view.blendMode = View.BlendMode.OPAQUE
      viewer.renderer.clearOptions = viewer.renderer.clearOptions.apply {
       clear = true
       clearColor = floatArrayOf(0.035f, 0.045f, 0.065f, 1f)
      }
      viewer.scene.skybox = null
-
-     // Keep Filament's default lighting and rendering values. The skybox stays
-     // disabled; the opaque renderer clears to the plain neutral background.
-     // Do not add custom IBL, light intensity, light color, or exposure overrides.
-     // Keep Filament's calibrated default exposure (f/16, 1/125s, ISO 100).
-     // Save the exact initial ModelViewer framing so all non-speaking activities
-     // return to the same wide shot the app already used.
-     // Ara uses a 1.0f uniform scale after unit-cube normalization.
-     // Camera framing, ground alignment and world travel use the same scale.
-     // ModelViewer.transformToUnitCube() supplies the model scale; keep the
-     // asset at its normalized size and fit the lens to a neutral studio frame.
-     val avatarWorldScale = 1.0f
+     val glb = readAssetDirect(context, "character.glb")
+     viewer.loadModelGlb(glb)
+     val asset = requireNotNull(viewer.asset) { "Unable to load character.glb" }
+     viewer.transformToUnitCube()
+     val renderableCount = asset.renderableEntities.count { entity ->
+      viewer.engine.renderableManager.getInstance(entity) != 0
+     }
+     require(renderableCount > 0) { "character.glb has no renderable meshes" }
      val camera = viewer.camera
-     val wideEye = camera.getPosition(null).map { it.toDouble() }.toDoubleArray()
-     val wideForward = camera.getForwardVector(null).map { it.toDouble() }.toDoubleArray()
-     // Keep the lens level with Ara's eyes instead of inheriting ModelViewer's
-     // default downward-looking angle. All presets share this horizontal view axis.
-     val horizontalForwardLength = kotlin.math.sqrt(
-      wideForward[0] * wideForward[0] + wideForward[2] * wideForward[2]
-     ).coerceAtLeast(0.0001)
-     wideForward[0] /= horizontalForwardLength
-     wideForward[1] = 0.0
-     wideForward[2] /= horizontalForwardLength
-     val cameraUp = doubleArrayOf(0.0, 1.0, 0.0)
-     val wideCenter = doubleArrayOf(
-      wideEye[0] + wideForward[0],
-      wideEye[1] + wideForward[1],
-      wideEye[2] + wideForward[2]
-     )
-     // These targets are recalibrated after transformToUnitCube() normalizes Ara.
-     val closeCenter = doubleArrayOf(0.0, 0.55 * avatarWorldScale, 0.0)
-     var closeDistance = 1.55 * avatarWorldScale
-     val closeEye = doubleArrayOf(
-      closeCenter[0] - wideForward[0] * closeDistance,
-      closeCenter[1] - wideForward[1] * closeDistance,
-      closeCenter[2] - wideForward[2] * closeDistance
-     )
-     // Periodically move into a true video-call portrait while she is speaking.
-     val callCloseCenter = doubleArrayOf(0.0, 0.55 * avatarWorldScale, 0.0)
-     var callCloseDistance = 1.25 * avatarWorldScale
-     val callCloseEye = doubleArrayOf(
-      callCloseCenter[0] - wideForward[0] * callCloseDistance,
-      callCloseCenter[1] - wideForward[1] * callCloseDistance,
-      callCloseCenter[2] - wideForward[2] * callCloseDistance
-     )
-     var speechStartNanos = 0L
-     var wasSpeaking = false
-     var cameraTransitionStartNanos = 0L
-     var cameraTransitionActive = false
-     var lastCameraClose = false
-     var lastCameraCallClose = false
-     var cameraFromEye = wideEye.copyOf()
-     var cameraFromCenter = wideCenter.copyOf()
-     var cameraToEye = wideEye.copyOf()
-     var cameraToCenter = wideCenter.copyOf()
-     // Character-follow camera: keep the lens aimed at Ara's normalized root anchor.
-     var cameraFollowX = 0f
-     var cameraFollowY = 0f
-     var cameraFollowZ = 0f
-     var cameraFollowLastNanos = 0L
-     var animationEpochNanos = 0L
-     var lastActivity = currentActivity
-     var lastAppliedAnimation = -1
-     var animationClipStartSeconds = 0f
-     var previousAnimation = -1
-     var previousAnimationStartSeconds = 0f
-     var crossFadeStartSeconds = 0f
-     var renderFailureLogged = false
-     var lastHomeDestination = "idle"
-     var homeMotionFrom = floatArrayOf(0f, 0f, 0f)
-     var homeMotionTo = floatArrayOf(0f, 0f, 0f)
-     var homeMotionCurrent = floatArrayOf(0f, 0f, 0f)
-     var homeMotionStartNanos = 0L
-     var homeMotionActive = false
-     val homePropMotions = mutableListOf<HomePropMotion>()
-     var rightHandEntity = 0
-     var leftHandEntity = 0
-     var headEntity = 0
-     val eyeJointEntities = mutableListOf<Int>()
-     val facialMorphHandles = mutableListOf<FacialMorphHandle>()
-     val choreographer = android.view.Choreographer.getInstance()
-     var wideDistance = 2.05 * avatarWorldScale
-     val widePitchRadians = Math.toRadians(5.0)
-     val portraitPitchRadians = Math.toRadians(-4.0)
-     var lastCameraWidth = 0
-     var lastCameraHeight = 0
-     fun updateAutomaticCameraFraming() {
-      val width = surface.width.coerceAtLeast(1)
-      val height = surface.height.coerceAtLeast(1)
-      if (width == lastCameraWidth && height == lastCameraHeight) return
-      lastCameraWidth = width
-      lastCameraHeight = height
-      val aspect = width.toDouble() / height.toDouble()
-      val fovDegrees = 35.0
-      camera.setProjection(fovDegrees, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
-      val halfFovTangent = kotlin.math.tan(Math.toRadians(fovDegrees / 2.0))
-      // transformToUnitCube() normalizes the avatar so its tallest dimension is
-      // approximately 2 world units. Fit the complete body with a 12% safety
-      // margin, and reserve a little extra horizontal room on narrow phones.
-      val normalizedHalfHeight = 1.0
-      val normalizedHalfWidth = 0.42
-      val verticalFit = (normalizedHalfHeight * 1.12) / halfFovTangent
-      val horizontalFit = (normalizedHalfWidth * 1.12 / aspect) / halfFovTangent
-      wideDistance = maxOf(verticalFit, horizontalFit, 3.45) * avatarWorldScale
-      // Portrait targets are placed near head/shoulder level, not at the feet.
-      closeDistance = maxOf(1.55, wideDistance * 0.43) * avatarWorldScale
-      callCloseDistance = maxOf(1.25, wideDistance * 0.35) * avatarWorldScale
-      Log.i("RacterAI", "Avatar fit: aspect=$aspect wideDistance=$wideDistance")
-      for (axis in 0..2) {
-       wideEye[axis] = wideCenter[axis] - wideForward[axis] * wideDistance
-       closeEye[axis] = closeCenter[axis] - wideForward[axis] * closeDistance
-       callCloseEye[axis] = callCloseCenter[axis] - wideForward[axis] * callCloseDistance
-      }
-      wideEye[1] = wideCenter[1] + wideDistance * kotlin.math.tan(widePitchRadians)
-      closeEye[1] = closeCenter[1] + closeDistance * kotlin.math.tan(portraitPitchRadians)
-      callCloseEye[1] = callCloseCenter[1] + callCloseDistance * kotlin.math.tan(portraitPitchRadians)
-      Log.i("RacterAI", "Filament camera fit " + width + "x" + height + " wide=" + wideDistance)
+     val direction = camera.getForwardVector(null)
+     val horizontal = kotlin.math.sqrt(direction[0] * direction[0] + direction[2] * direction[2]).coerceAtLeast(0.0001f)
+     val forwardX = direction[0] / horizontal
+     val forwardZ = direction[2] / horizontal
+     var viewportWidth = 0
+     var viewportHeight = 0
+     var wideDistance = 3.6
+     var portraitDistance = 1.45
+     fun fitCamera() {
+      val w = surface.width.coerceAtLeast(1)
+      val h = surface.height.coerceAtLeast(1)
+      if (w == viewportWidth && h == viewportHeight) return
+      viewportWidth = w; viewportHeight = h
+      val aspect = w.toDouble() / h.toDouble()
+      val fov = 35.0
+      camera.setProjection(fov, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
+      val tangent = kotlin.math.tan(Math.toRadians(fov / 2.0))
+      wideDistance = maxOf(1.12 / tangent, (0.46 / aspect) / tangent, 3.35)
+      portraitDistance = maxOf(1.35, wideDistance * 0.39)
      }
-
-     try {
-      val modelBuffer = readAssetDirect(ctx, "character.glb")
-       val modelByteCount = modelBuffer.remaining()
-       viewer.loadModelGlb(modelBuffer)
-       val loadedAsset = requireNotNull(viewer.asset) { "Filament could not parse character.glb" }
-       // Inspect the actual GLB rig before applying procedural eye/head motion.
-       // Node names vary by export, so never guess joint names or rotate arbitrary nodes.
-       val rigNodeNames = loadedAsset.entities.asSequence().mapNotNull { entity ->
-        loadedAsset.getName(entity)?.takeIf { nodeName ->
-         nodeName.contains("head", ignoreCase = true) ||
-          nodeName.contains("neck", ignoreCase = true) ||
-          nodeName.contains("eye", ignoreCase = true) ||
-          nodeName.contains("jaw", ignoreCase = true) ||
-          nodeName.contains("look", ignoreCase = true)
-        }
-       }.distinct().toList()
-       Log.i("RacterAI", "Ara gaze rig nodes: " + if (rigNodeNames.isEmpty()) "NONE FOUND" else rigNodeNames.joinToString(" | "))
-       val rigInstance = loadedAsset.instance
-       // Only animate eye joints that are genuinely part of the GLB skin.
-       // This avoids rotating similarly named mesh nodes or unrelated objects.
-       eyeJointEntities.clear()
-       for (skinIndex in 0 until rigInstance.skinCount) {
-        rigInstance.getJointsAt(skinIndex).forEach { jointEntity ->
-         val jointName = loadedAsset.getName(jointEntity)?.lowercase(Locale.ROOT).orEmpty()
-         // Exporters use different eye-bone conventions: LeftEye, eye.L,
-         // Eye_Left, L_Eye, etc. Normalize punctuation before matching.
-         val normalizedJointName = jointName.filter { it.isLetterOrDigit() }
-         val isLeftEye = normalizedJointName.contains("lefteye") ||
-          normalizedJointName.contains("eyeleft") || normalizedJointName.contains("eyel")
-         val isRightEye = normalizedJointName.contains("righteye") ||
-          normalizedJointName.contains("eyeright") || normalizedJointName.contains("eyer")
-         if (normalizedJointName.contains("eye") && (isLeftEye || isRightEye)) {
-          if (!eyeJointEntities.contains(jointEntity)) eyeJointEntities.add(jointEntity)
-         }
-        }
-       }
-       val skinJointNames = (0 until rigInstance.skinCount).flatMap { skinIndex ->
-        rigInstance.getJointsAt(skinIndex).asSequence().mapNotNull { jointEntity ->
-         loadedAsset.getName(jointEntity)?.let { "skin[$skinIndex]:$it" }
-        }.toList()
-       }.distinct()
-       Log.i("RacterAI", "Ara skin joints: " + if (skinJointNames.isEmpty()) "NONE FOUND" else skinJointNames.joinToString(" | "))
-       Log.i("RacterAI", "Ara skin count: ${rigInstance.skinCount}")
-       val renderableManager = viewer.engine.renderableManager
-       loadedAsset.renderableEntities.forEach { entity ->
-        val instance = renderableManager.getInstance(entity)
-        val targetCount = renderableManager.getMorphTargetCount(instance)
-        if (instance != 0 && targetCount >= 34) {
-         facialMorphHandles.add(FacialMorphHandle(instance, FloatArray(targetCount)))
-        }
-        if (instance != 0 && targetCount > 0) {
-         val morphNames = loadedAsset.getMorphTargetNames(entity)
-         Log.i("RacterAI", "Ara morph targets [${loadedAsset.getName(entity) ?: entity}]: " + morphNames.joinToString(" | "))
-        }
-       }
-       Log.i("RacterAI", "Facial blend shapes ready on ${facialMorphHandles.size} renderable(s)")
-       val loadedAnimator = viewer.animator
-       if (loadedAnimator != null) {
-        val clipNames = (0 until loadedAnimator.animationCount).mapNotNull { loadedAnimator.getAnimationName(it) }
-        Log.i("RacterAI", "Ara animation clips: " + clipNames.joinToString(" | "))
-       }
-       viewer.transformToUnitCube()
-        val validatedRenderableCount = loadedAsset.entities.count { entity ->
-         viewer.engine.renderableManager.getInstance(entity) != 0
-        }
-        require(validatedRenderableCount > 0) { "character.glb loaded but contains no renderable meshes" }
-        Log.i("RacterAI", "Validated character renderables: " + validatedRenderableCount)
-       // Calibrate all camera presets only AFTER the avatar has been normalized.
-       // The normalized avatar is about two units tall; its feet should land
-       // near the lower frame line, with headroom above.
-       // Both wide and close shots use a level camera at Ara's eye height.
-       // At this height, the wide lens distance frames half-legs through head,
-       // while the closer distance crops naturally to shoulders and face.
-       wideCenter[0] = 0.0
-       wideCenter[1] = -0.48 * avatarWorldScale
-       wideCenter[2] = 0.0
-       // Conversation close-up: keep the lens at eye level, showing shoulders and face.
-       closeCenter[0] = 0.0
-       closeCenter[1] = 0.55 * avatarWorldScale
-       closeCenter[2] = 0.0
-       // Extra-close: video-call portrait, with face and shoulder line visible.
-       callCloseCenter[0] = 0.0
-       callCloseCenter[1] = 0.55 * avatarWorldScale
-       callCloseCenter[2] = 0.0
-       // Recompute fit AFTER normalization and target calibration. A hard-coded
-       // 2.05 m reset overrode aspect-ratio fit and could clip the avatar.
-       lastCameraWidth = 0
-       lastCameraHeight = 0
-       updateAutomaticCameraFraming()
-       // Keep the normalized root transform so conversation-driven room movement
-       // can move Ara through the furnished apartment without replacing her model.
-       val avatarRootInstance = viewer.engine.transformManager.getInstance(loadedAsset.root)
-       val avatarBaseTransform = viewer.engine.transformManager.getTransform(avatarRootInstance, FloatArray(16))
-       // Apply the configured 1.0f uniform scale to the normalized avatar.
-       // Scale the root basis only; keep its translation intact for ground alignment.
-       for (index in intArrayOf(0, 1, 2, 4, 5, 6, 8, 9, 10)) {
-        avatarBaseTransform[index] *= avatarWorldScale
-       }
-       // Preserve the translation produced by transformToUnitCube().
-       // Do not apply the old extra -0.70 Y offset: it pushed the avatar
-       // below the calibrated camera framing.
-       viewer.engine.transformManager.setTransform(avatarRootInstance, avatarBaseTransform)
-       homeAvatarMotion = HomeAvatarMotion(avatarRootInstance, avatarBaseTransform)
-
-       val avatarNames = loadedAsset.entities.map { entity ->
-        entity to loadedAsset.getName(entity).lowercase(Locale.ROOT)
-       }
-       rightHandEntity = avatarNames.firstOrNull { (_, node) ->
-        node.contains("righthand") || node.contains("right_hand") || node.contains("hand_r")
-       }?.first ?: 0
-       leftHandEntity = avatarNames.firstOrNull { (_, node) ->
-        node.contains("lefthand") || node.contains("left_hand") || node.contains("hand_l")
-       }?.first ?: 0
-       Log.i("RacterAI", "Hand grip bones discovered: " + (rightHandEntity != 0) + "/" + (leftHandEntity != 0))
-       headEntity = avatarNames.firstOrNull { (_, node) ->
-        node == "head" || node.endsWith("_head") || node == "head_joint" || node == "neck"
-       }?.first ?: 0
-       val headNodes = avatarNames.filter { (_, node) ->
-        node == "head" || node.contains("head_") || node.endsWith("_head") || node.contains("neck")
-       }.map { (_, node) -> node }.distinct()
-       val eyeNodes = avatarNames.filter { (_, node) ->
-        node.contains("eye") || node.contains("eyeball")
-       }.map { (_, node) -> node }.distinct()
-       Log.i("RacterAI", "Head/neck nodes discovered: " + headNodes.joinToString(","))
-       Log.i("RacterAI", "Eye nodes discovered: " + eyeNodes.joinToString(","))
-       modelLoaded = true
-       modelError = null
-       Log.i("RacterAI", "Rocketbox Female Adult 08 GLB loaded: ${modelByteCount} bytes")
-     } catch (error: Throwable) {
-      modelLoaded = false
-      modelError = error.message ?: error.javaClass.simpleName
-      Log.e("RacterAI", "Rocketbox Female Adult 08 model load failed", error)
+     val animator = viewer.animator
+     fun findClip(terms: List<String>): Int {
+      if (animator == null) return -1
+      return (0 until animator.animationCount).firstOrNull { index ->
+       val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
+       terms.any(name::contains)
+      } ?: -1
      }
-
+     val neutralClip = findClip(listOf("idle_neutral", "idle_breathe", "idle", "stand", "rest"))
+     val talkClip = findClip(listOf("gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_neutral_01", "talk"))
+     var activeClip = -1
+     var clipStartedAt = 0L
+     var lastSpeaking = false
+     modelLoaded = true
+     modelError = null
+     Log.i("RacterAI", "Filament ready; renderables=" + renderableCount + ", clips=" + (animator?.animationCount ?: 0))
      val frame = object : android.view.Choreographer.FrameCallback {
       override fun doFrame(frameTimeNanos: Long) {
        if (!surface.isAttachedToWindow) return
        try {
-        updateAutomaticCameraFraming()
-        val activityKey = currentActivity.lowercase(Locale.ROOT)
-        val actionKey = activityKey.substringAfter("speaking_", activityKey)
-        val destinationKey = if (isHomeActivity(actionKey)) actionKey else "idle"
-        if (destinationKey != lastHomeDestination) {
-         lastHomeDestination = destinationKey
-         homeMotionFrom = homeMotionCurrent.copyOf()
-         homeMotionTo = homeActivityOffset(destinationKey)
-         homeMotionStartNanos = frameTimeNanos
-         homeMotionActive = true
+        fitCamera()
+        val speaking = currentActivity.startsWith("speaking", true) ||
+         MainActivity.audioState == "output" || MainActivity.audioState == "duplex"
+        val selected = if (speaking && talkClip >= 0) talkClip else neutralClip
+        if (selected != activeClip || speaking != lastSpeaking) {
+         activeClip = selected
+         lastSpeaking = speaking
+         clipStartedAt = frameTimeNanos
         }
-        val motionDeltaX = homeMotionTo[0] - homeMotionFrom[0]
-        val motionDeltaY = homeMotionTo[1] - homeMotionFrom[1]
-        val motionDeltaZ = homeMotionTo[2] - homeMotionFrom[2]
-        val motionDistance = kotlin.math.sqrt(
-         motionDeltaX * motionDeltaX + motionDeltaY * motionDeltaY + motionDeltaZ * motionDeltaZ
-        )
-        if (homeMotionActive) {
-         // Keep a steady walking pace for longer activity changes.
-         val segmentSeconds = (motionDistance / 1.35f).coerceIn(1.8f, 7.5f).toDouble()
-         val travel = ((frameTimeNanos - homeMotionStartNanos) / (segmentSeconds * 1_000_000_000.0)).toFloat().coerceIn(0f, 1f)
-         val easedTravel = travel * travel * (3f - 2f * travel)
-         homeMotionCurrent = FloatArray(3) { axis ->
-          homeMotionFrom[axis] + (homeMotionTo[axis] - homeMotionFrom[axis]) * easedTravel
-         }
-         val motion = homeAvatarMotion
-         if (motion != null) {
-          val movedTransform = motion.baseTransform.copyOf()
-          movedTransform[12] += homeMotionCurrent[0]
-          movedTransform[13] += homeMotionCurrent[1]
-          movedTransform[14] += homeMotionCurrent[2]
-          viewer.engine.transformManager.setTransform(motion.rootInstance, movedTransform)
-         }
-         if (travel >= 1f) homeMotionActive = false
+        if (animator != null && activeClip >= 0) {
+         val duration = animator.getAnimationDuration(activeClip).coerceAtLeast(0.05f)
+         val elapsed = ((frameTimeNanos - clipStartedAt) / 1_000_000_000f) % duration
+         animator.applyAnimation(activeClip, elapsed)
+         animator.updateBoneMatrices()
         }
-        val isWalkingToActivity = homeMotionActive && motionDistance > 0.08f
-
-         val propTransformManager = viewer.engine.transformManager
-         homePropMotions.forEach { prop ->
-          val shouldHold = destinationKey == prop.activity && !isWalkingToActivity
-          if (shouldHold != prop.attached) {
-           val handEntity = if (prop.activity in setOf("making_tea", "serving", "cooking", "setting_table", "reading", "gardening")) rightHandEntity else leftHandEntity
-           if (handEntity != 0) {
-            val propInstance = propTransformManager.getInstance(prop.entity)
-            val parentEntity = if (shouldHold) handEntity else prop.baseParent
-            val parentInstance = if (parentEntity != 0) propTransformManager.getInstance(parentEntity) else 0
-            propTransformManager.setParent(propInstance, parentInstance)
-            val local = if (shouldHold) floatArrayOf(
-             1f,0f,0f,0f, 0f,1f,0f,0f, 0f,0f,1f,0f, 0f,0f,0.08f,1f
-            ) else prop.baseTransform.copyOf()
-            propTransformManager.setTransform(propTransformManager.getInstance(prop.entity), local)
-            prop.attached = shouldHold
-            Log.i("RacterAI", if (shouldHold) "Prop attached to hand: " + prop.name else "Prop released: " + prop.name)
-           }
-          }
-         }
-val animator = viewer.animator
-        if (animator != null && animator.animationCount > 0) {
-         val keywords = if (isWalkingToActivity) listOf("walk", "walking", "locomotion", "move") else when (actionKey) {
-           "greeting" -> listOf("wave", "hello", "greet", "greeting", "welcome", "talk", "speak")
-           "farewell" -> listOf("wave", "bye", "farewell", "goodbye", "talk", "speak")
-           "appreciating" -> listOf("thank", "appreciat", "nod", "smile", "happy", "talk", "speak")
-           "laughing" -> listOf("laugh", "giggle", "chuckle", "happy", "smile")
-           "comforting" -> listOf("comfort", "reassure", "sympathy", "listen", "nod", "talk", "speak")
-           "celebrating" -> listOf("celebrat", "cheer", "dance", "happy", "wave", "clap")
-           "explaining" -> listOf("explain", "gesture", "point", "present", "talk", "speak")
-           "reacting" -> listOf("surpris", "react", "astonish", "talk", "speak")
-           "speaking" -> listOf("talk", "speak", "conversation")
-           "cooking" -> listOf("cook", "cooking", "kitchen", "prepare", "stir", "chop")
-           "making_tea" -> listOf("tea", "coffee", "pour", "kettle", "cup", "serve")
-           "serving" -> listOf("serve", "serving", "tray", "food", "plate", "carry")
-           "washing_dishes" -> listOf("dish", "wash", "washing", "scrub", "clean")
-           "cleaning" -> listOf("clean", "sweep", "mop", "dust", "broom")
-           "laundry" -> listOf("laundry", "wash", "fold", "clothes", "hang")
-           "gardening" -> listOf("garden", "water", "plant", "flower", "pot")
-           "reading" -> listOf("read", "reading", "book", "sit")
-           "relaxing" -> listOf("relax", "rest", "sit", "sofa", "idle")
-           "teasing" -> listOf("teas", "wink", "smirk", "cheeky", "flirt", "finger", "playful", "gesture")
-           "playful" -> listOf("play", "skip", "bounce", "dance", "twirl", "happy", "giggle", "laugh", "gesture")
-           "winking" -> listOf("wink", "blink", "smirk", "playful", "teas")
-           "hair_flip" -> listOf("hair", "flip", "turn", "pose", "playful")
-           "dancing" -> listOf("dance", "danc", "groove", "twirl", "celebrat", "happy")
-           "posing" -> listOf("pose", "model", "fashion", "turn", "stand", "idle")
-           "setting_table" -> listOf("table", "plate", "dining", "arrange", "set")
-           "getting_up" -> listOf("stand up", "get up", "rise", "standing", "stand", "idle")
-           "sitting" -> listOf("sitting", "sit", "seated", "chair", "sofa", "rest")
-           "lying_down" -> listOf("lying", "lie", "sleep", "rest", "relax")
-           "crying" -> listOf("cry", "sob", "weep", "sad", "wipe tears", "comfort")
-           "sleeping" -> listOf("sleep", "lying", "rest", "nap", "idle")
-           "yawning" -> listOf("yawn", "stretch", "sleep", "idle")
-           "stretching" -> listOf("stretch", "morning", "yawn", "warm up")
-           "clapping" -> listOf("clap", "applause", "cheer", "celebrate")
-           "cheering" -> listOf("cheer", "celebrate", "clap", "happy", "dance")
-           "shrugging" -> listOf("shrug", "gesture", "confused", "what")
-           "kneeling" -> listOf("kneel", "kneeling", "down", "sit")
-           "running" -> listOf("run", "running", "jog", "locomotion", "walk", "move")
-           "jumping" -> listOf("jump", "hop", "leap", "dance", "cheer")
-           "phone_call" -> listOf("phone call", "call", "talk on phone")
-           "texting" -> listOf("text", "typing", "phone")
-           "taking_picture" -> listOf("take picture", "camera", "photograph")
-           "sweeping" -> listOf("sweep", "broom")
-           "looking_around" -> listOf("look around", "looking", "search")
-           "leaning_wall" -> listOf("lean on wall", "lean", "wall")
-           "bowing" -> listOf("bow", "bowing")
-           "thumbs_up" -> listOf("thumbs up", "thumb")
-           "pointing" -> listOf("point", "pointing", "gesture")
-           "crouching" -> listOf("crouch", "crouching")
-           "swimming" -> listOf("swim", "tread water", "breaststroke", "backstroke")
-           "pushups" -> listOf("push up", "pushup", "push-ups")
-           "squatting" -> listOf("squat", "squatting")
-           "climbing" -> listOf("climb ladder", "climbing", "climb")
-           "falling" -> listOf("fall", "knockdown", "hit reaction")
-           "listening" -> listOf("listen", "attentive", "nod", "idle", "stand", "rest")
-           "thinking" -> listOf("think", "ponder", "consider", "idle", "stand", "rest")
-           else -> listOf("idle", "stand", "rest")
-          }
-          if (lastActivity != currentActivity || animationEpochNanos == 0L) {
-           lastActivity = currentActivity
-           animationEpochNanos = frameTimeNanos
-          }
-          val activityElapsed = ((frameTimeNanos - animationEpochNanos) / 1_000_000_000f).coerceAtLeast(0f)
-          // When the character GLB includes separate reach/use/place clips, play
-          // them as a small task sequence. Missing clips gracefully fall back to
-          // the best available activity animation instead of breaking playback.
-          val taskPhaseKeywords = when (actionKey) {
-           "cooking" -> listOf(
-            listOf("reach", "grab", "pick", "take"),
-            listOf("stir", "chop", "mix", "cook", "prepare"),
-            listOf("serve", "place", "put", "finish")
-           )
-           "making_tea" -> listOf(
-            listOf("reach", "grab", "pick", "kettle"),
-            listOf("pour", "brew", "tea", "coffee", "stir"),
-            listOf("serve", "cup", "place", "put")
-           )
-           "serving", "setting_table" -> listOf(
-            listOf("reach", "pick", "grab", "take"),
-            listOf("carry", "walk", "hold", "bring"),
-            listOf("place", "put", "serve", "arrange")
-           )
-           "washing_dishes", "cleaning" -> listOf(
-            listOf("reach", "grab", "pick"),
-            listOf("wash", "scrub", "wipe", "sweep", "mop", "clean"),
-            listOf("rinse", "dry", "put", "place", "finish")
-           )
-           "laundry" -> listOf(
-            listOf("reach", "pick", "grab", "take"),
-            listOf("fold", "wash", "hang", "carry"),
-            listOf("place", "put", "finish")
-           )
-           "gardening" -> listOf(
-            listOf("reach", "pick", "grab"),
-            listOf("water", "plant", "garden", "pour"),
-            listOf("place", "put", "finish")
-           )
-           // Cycle through actual Ara GLB clips so playful actions feel conversational,
-           // rather than replaying one gesture for the entire activity.
-           "teasing" -> listOf(
-            listOf("gestic_talk_cool", "gestic_talk_relaxed_01"),
-            listOf("gestic_laugh_low", "gestic_laugh_loud"),
-            listOf("wave_02"),
-            listOf("gestic_thoughtful_01"),
-            listOf("gestic_shrug_01"),
-            listOf("gestic_presentation_left_01")
-           )
-           "playful" -> listOf(
-            listOf("dancing_silly", "dancing_affective"),
-            listOf("gestic_laugh_loud", "gestic_laugh_low"),
-            listOf("cheer_01"),
-            listOf("wave_02"),
-            listOf("claphands_01"),
-            listOf("gestic_talk_excited_01")
-           )
-           "winking" -> listOf(
-            listOf("idle_look_around"),
-            listOf("talk"),
-            listOf("wave")
-           )
-           "hair_flip" -> listOf(
-            listOf("idle_look_around"),
-            listOf("idle_breathe"),
-            listOf("talk")
-           )
-           "dancing" -> listOf(
-            listOf("stroll"),
-            listOf("wave"),
-            listOf("talk")
-           )
-           "teasing" -> listOf(
-            listOf("talk"),
-            listOf("wave"),
-            listOf("phone_talk"),
-            listOf("idle_look_around")
-           )
-           "playful" -> listOf(
-            listOf("wave"),
-            listOf("stroll"),
-            listOf("talk"),
-            listOf("idle_look_around")
-           )
-           else -> emptyList()
-          }
-          // Preserve seated/lying poses during speech and listening instead of overriding them with standing gestures.
-          val postureLocked = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping")
-          val postureKeywords = when (actionKey) {
-           "sitting", "relaxing", "reading" -> listOf("sitting", "sit", "seated", "sofa", "chair", "rest", "relax")
-           "lying_down", "sleeping" -> listOf("lying", "lie", "sleep", "rest", "nap")
-           else -> emptyList()
-          }
-          val phase = if (taskPhaseKeywords.isNotEmpty()) {
-           (activityElapsed / 2.8f).toInt() % taskPhaseKeywords.size
-          } else 0
-          fun findClip(terms: List<String>): Int = (0 until animator.animationCount).firstOrNull { index ->
-           val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-           terms.any { name.contains(it) }
-          } ?: -1
-          fun findNeutralIdleClip(): Int {
-           val idleTerms = listOf("idle", "stand", "rest", "neutral", "breath")
-           // Never use a gesture/talking clip as the idle fallback: many avatar
-           // packs name these clips "idle" even though one arm stays raised.
-           val unwanted = listOf(
-            "wave", "gesture", "talk", "speak", "raise", "hand", "point",
-            "greet", "phone", "arm", "salute", "welcome", "present", "explain",
-            "cheer", "clap", "dance", "reach", "hold"
-           )
-           return (0 until animator.animationCount).firstOrNull { index ->
-            val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-            idleTerms.any { name.contains(it) } && unwanted.none { name.contains(it) }
-           } ?: -1
-          }
-          fun findTalkingGestureClip(): Int {
-           // Rotate through authored Rocketbox conversational styles instead of repeating one gesture.
-           val preferred = listOf(
-            "gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_excited_01",
-            "gestic_presentation_left_01", "gestic_presentation_right_01",
-            "gestic_talk_neutral_01", "talk", "phone_talk", "wave",
-            "talk with gestures", "talking with gestures", "conversation", "explaining", "explain"
-           )
-           val matches = preferred.mapNotNull { term ->
-            (0 until animator.animationCount).firstOrNull { index ->
-             animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
-            }
-           }.distinct()
-           return if (matches.isEmpty()) -1 else matches[(activityElapsed / 3.8f).toInt() % matches.size]
-          }
-          fun findConversationListeningClip(fallback: Int): Int {
-           val variants = listOf(
-            "gestic_listen_neutral_02", "gestic_listen_accept_01",
-            "gestic_listen_deny_01", "gestic_listen_excited_01",
-            "gestic_listen_nervous_01", "gestic_listen_sad_01",
-            "listen", "idle_look_around", "idle_breathe"
-           ).mapNotNull { term ->
-            (0 until animator.animationCount).firstOrNull { index ->
-             animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
-            }
-           }.distinct()
-           return if (variants.isEmpty()) fallback else variants[(activityElapsed / 4.4f).toInt() % variants.size]
-          }
-          fun findIdleVariation(fallback: Int): Int {
-           val variants = listOf(
-            "idle_neutral_02", "idle_neutral_03", "idle_neutral_04",
-            "idle_breathe_02", "idle_breathe_03", "idle_look_around_02",
-            "idle_look_around_03", "idle_waiting_01", "idle_nervous_01",
-            "idle_stretch_arms_01", "idle_touch_hair_01", "idle_scratch_head_01",
-            "idle_roll_head_01"
-           ).mapNotNull { term ->
-            (0 until animator.animationCount).firstOrNull { index ->
-             animator.getAnimationName(index)?.lowercase(Locale.ROOT)?.contains(term) == true
-            }
-           }.distinct()
-           return if (variants.isEmpty()) fallback else variants[(activityElapsed / 5.6f).toInt() % variants.size]
-          }
-          var selectedAnimation = -1
-          if (!isWalkingToActivity && postureLocked) selectedAnimation = findClip(postureKeywords)
-          if (selectedAnimation < 0 && !isWalkingToActivity && taskPhaseKeywords.isNotEmpty()) selectedAnimation = findClip(taskPhaseKeywords[phase])
-          if (selectedAnimation < 0 && !postureLocked) selectedAnimation = findClip(keywords)
-          val neutralIdle = findNeutralIdleClip()
-          if (lastActivity != currentActivity) {
-           val neutralName = if (neutralIdle >= 0) animator.getAnimationName(neutralIdle) else "none"
-           Log.i("RacterAI", "Activity changed to $currentActivity; neutral animation=$neutralName")
-          }
-          val isSpeakingAction = actionKey == "speaking" || (MainActivity.audioState == "output" || MainActivity.audioState == "duplex")
-          if (actionKey in setOf("listening", "thinking", "idle")) {
-           // Always actively apply the filtered neutral clip on entry. Leaving
-           // selectedAnimation=-1 preserves the previous gesture's last bone pose,
-           // which can leave both hands raised throughout the listening screen.
-           selectedAnimation = when (actionKey) {
-            "listening" -> findConversationListeningClip(neutralIdle)
-            "thinking" -> findClip(listOf("gestic_thoughtful_01", "idle_nervous_01", "idle_look_around_02")).takeIf { it >= 0 } ?: neutralIdle
-            else -> findIdleVariation(neutralIdle)
-           }
-          } else if (actionKey == "speaking" || (isSpeakingAction && !postureLocked && !isWalkingToActivity)) {
-           // Add a brief authored conversational gesture during actual TTS output,
-           // including when Ara is simultaneously doing a requested activity.
-           // Keep walking and seated/lying actions intact; listening never enters here.
-           val talkGesture = if (isSpeakingAction) findTalkingGestureClip() else -1
-           val gestureWindow = activityElapsed % 5.2f
-           selectedAnimation = if (talkGesture >= 0 && gestureWindow in 3.65f..4.55f) talkGesture else {
-            if (actionKey == "speaking") neutralIdle else selectedAnimation
-           }
-          }
-          // Never fall back to animation zero: it may be a permanent raised-hand pose.
-          if (selectedAnimation < 0) selectedAnimation = neutralIdle
-          if (selectedAnimation >= 0) {
-           val duration = animator.getAnimationDuration(selectedAnimation).coerceAtLeast(0.05f)
-           val isHeldPosture = actionKey in setOf("sitting", "relaxing", "reading", "lying_down", "sleeping")
-           // Start each newly selected authored clip at its first frame rather
-           // than entering it midway through the global activity clock.
-           if (selectedAnimation != lastAppliedAnimation) {
-            if (lastAppliedAnimation >= 0) {
-             previousAnimation = lastAppliedAnimation
-             previousAnimationStartSeconds = (activityElapsed - animationClipStartSeconds).coerceAtLeast(0f)
-             crossFadeStartSeconds = activityElapsed
-            } else {
-             previousAnimation = -1
-            }
-            lastAppliedAnimation = selectedAnimation
-            animationClipStartSeconds = activityElapsed
-            Log.d("RacterAI", "Animation clip started: " + animator.getAnimationName(selectedAnimation))
-           }
-           val clipElapsed = (activityElapsed - animationClipStartSeconds).coerceAtLeast(0f)
-           // Held postures settle into their final pose; cyclic actions loop
-           // from the start of this specific clip.
-           val elapsed = if (isHeldPosture) {
-            clipElapsed.coerceAtMost((duration - 0.03f).coerceAtLeast(0f))
-           } else {
-            clipElapsed % duration
-           }
-           animator.applyAnimation(selectedAnimation, elapsed)
-           // Blend the previous pose into the new clip with eased timing.
-           if (previousAnimation >= 0) {
-            val fadeElapsed = (activityElapsed - crossFadeStartSeconds).coerceAtLeast(0f)
-            val fadeProgress = (fadeElapsed / 0.42f).coerceIn(0f, 1f)
-            val easedFade = fadeProgress * fadeProgress * (3f - 2f * fadeProgress)
-            val previousDuration = animator.getAnimationDuration(previousAnimation).coerceAtLeast(0.05f)
-            val previousTime = (previousAnimationStartSeconds + fadeElapsed).coerceAtMost((previousDuration - 0.01f).coerceAtLeast(0f))
-            animator.applyCrossFade(previousAnimation, previousTime, easedFade)
-            if (fadeProgress >= 1f) previousAnimation = -1
-           }
-          }
-          // Tiny breathing-like motion while standing and engaged. It is
-          // disabled during walking and held postures to protect alignment.
-          val motion = homeAvatarMotion
-          if (motion != null && !isWalkingToActivity && !postureLocked &&
-              actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful")) {
-           val breath = kotlin.math.sin(activityElapsed * (2.0 * Math.PI * 0.24)).toFloat() * 0.0018f +
-            kotlin.math.sin(activityElapsed * (2.0 * Math.PI * 0.48)).toFloat() * 0.00035f
-           val breathingTransform = motion.baseTransform.copyOf()
-           breathingTransform[13] += breath
-           viewer.engine.transformManager.setTransform(motion.rootInstance, breathingTransform)
-          }
-          // Subtle procedural head attention layered over the authored body clip.
-          // Apply to the discovered head/neck joint only; never rotate the avatar root.
-          // The pose is recalculated from the animator's current joint transform each frame,
-          // preventing cumulative rotation drift.
-          if (headEntity != 0 && !isWalkingToActivity &&
-              actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful", "winking")) {
-           val headManager = viewer.engine.transformManager
-           val headInstance = headManager.getInstance(headEntity)
-           if (headInstance != 0) {
-            val headTransform = headManager.getTransform(headInstance, FloatArray(16))
-            val attentionTime = activityElapsed.toDouble()
-            val listening = actionKey == "listening"
-            val thinking = actionKey == "thinking"
-            val speaking = actionKey == "speaking" || isSpeakingAction
-            val yaw = (kotlin.math.sin(attentionTime * 0.73) * 0.035 +
-             kotlin.math.sin(attentionTime * 0.29 + 1.4) * 0.018 +
-             if (thinking) 0.055 else 0.0).toFloat()
-            val pitch = (kotlin.math.sin(attentionTime * 0.51 + 0.8) * 0.018 +
-             if (listening) -0.035 else if (speaking) 0.012 else 0.0).toFloat()
-            val cy = kotlin.math.cos(yaw); val sy = kotlin.math.sin(yaw)
-            val cx = kotlin.math.cos(pitch); val sx = kotlin.math.sin(pitch)
-            // R = yaw(Y) * pitch(X), multiplied into the joint's existing basis.
-            val r00 = cy; val r01 = sy * sx; val r02 = sy * cx
-            val r10 = 0f; val r11 = cx; val r12 = -sx
-            val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
-            for (column in 0..2) {
-             val offset = column * 4
-             val x = headTransform[offset]
-             val y = headTransform[offset + 1]
-             val z = headTransform[offset + 2]
-             headTransform[offset] = r00 * x + r01 * y + r02 * z
-             headTransform[offset + 1] = r10 * x + r11 * y + r12 * z
-             headTransform[offset + 2] = r20 * x + r21 * y + r22 * z
-            }
-            headManager.setTransform(headInstance, headTransform)
-           }
-          }
-          // Eye contact: use only named left/right eye skin joints discovered in Ara's GLB.
-          // The tiny independent offsets follow the conversation state and never alter the root/camera.
-          if (eyeJointEntities.isNotEmpty() && !isWalkingToActivity &&
-              actionKey in setOf("idle", "listening", "thinking", "speaking", "teasing", "playful", "winking")) {
-           val eyeManager = viewer.engine.transformManager
-           val gazeTime = activityElapsed.toDouble()
-           // Slow eye-contact drift plus brief, smooth side glances. Keep the
-           // angles small enough to stay inside the eye sockets and avoid jitter.
-           val gazeX = (kotlin.math.sin(gazeTime * 0.34 + 0.7) * 0.040 +
-            kotlin.math.sin(gazeTime * 1.17 + 1.9) * 0.010 +
-            if (actionKey == "listening") 0.012 else 0.0).toFloat()
-           val gazeY = (kotlin.math.sin(gazeTime * 0.47 + 0.3) * 0.026 +
-            if (actionKey == "thinking") 0.012 else 0.0).toFloat()
-           val cy = kotlin.math.cos(gazeY); val sy = kotlin.math.sin(gazeY)
-           val cx = kotlin.math.cos(gazeX); val sx = kotlin.math.sin(gazeX)
-           val r00 = cy; val r01 = sy * sx; val r02 = sy * cx
-           val r10 = 0f; val r11 = cx; val r12 = -sx
-           val r20 = -sy; val r21 = cy * sx; val r22 = cy * cx
-           eyeJointEntities.forEach { eyeEntity ->
-            val eyeInstance = eyeManager.getInstance(eyeEntity)
-            if (eyeInstance != 0) {
-             val eyeTransform = eyeManager.getTransform(eyeInstance, FloatArray(16))
-             for (column in 0..2) {
-              val offset = column * 4
-              val x = eyeTransform[offset]
-              val y = eyeTransform[offset + 1]
-              val z = eyeTransform[offset + 2]
-              eyeTransform[offset] = r00 * x + r01 * y + r02 * z
-              eyeTransform[offset + 1] = r10 * x + r11 * y + r12 * z
-              eyeTransform[offset + 2] = r20 * x + r21 * y + r22 * z
-             }
-             eyeManager.setTransform(eyeInstance, eyeTransform)
-            }
-           }
-          }
-          animator.updateBoneMatrices()
-        }
-        // Cinematic third-person follow camera. Keep the established close-up
-        // while Ara speaks; during activities use the full-body wide shot and
-        // smoothly track her moving root, with a subtle elevated trailing view.
-        val isSpeakingNow = currentActivity.startsWith("speaking", ignoreCase = true) ||
-         (MainActivity.audioState == "output" || MainActivity.audioState == "duplex")
-        if (isSpeakingNow && !wasSpeaking) speechStartNanos = frameTimeNanos
-        if (!isSpeakingNow) speechStartNanos = 0L
-        wasSpeaking = isSpeakingNow
-        // Use identical world-independent camera framing in every 3D environment:
-        // face-and-shoulders close-up while speaking, full-body wide view otherwise.
-        val wantsCallClose = isSpeakingNow
-        val wantsCloseCamera = false
-        // Keep the camera target locked to the character anchor every frame.
-        // This prevents drift during animation and keeps Ara near the center
-        // against the plain neutral background.
-        cameraFollowLastNanos = frameTimeNanos
-        // Character motion is currently anchored at the lobby center; if root
-        // motion is introduced later, apply its exact offset to camera and target.
-        cameraFollowX = 0f
-        cameraFollowY = 0f
-        cameraFollowZ = 0f
-        if (wantsCloseCamera != lastCameraClose || wantsCallClose != lastCameraCallClose) {
-         val currentEye = camera.getPosition(null)
-         val currentForward = camera.getForwardVector(null)
-         // Remove the current follow offset before starting a new framing transition.
-         cameraFromEye = doubleArrayOf(
-          currentEye[0].toDouble() - cameraFollowX,
-          currentEye[1].toDouble() - cameraFollowY,
-          currentEye[2].toDouble() - cameraFollowZ
-         )
-         cameraFromCenter = doubleArrayOf(
-          currentEye[0].toDouble() + currentForward[0].toDouble() - cameraFollowX,
-          currentEye[1].toDouble() + currentForward[1].toDouble() - cameraFollowY,
-          currentEye[2].toDouble() + currentForward[2].toDouble() - cameraFollowZ
-         )
-         cameraToEye = when {
-          wantsCallClose -> callCloseEye.copyOf()
-          wantsCloseCamera -> closeEye.copyOf()
-          else -> wideEye.copyOf()
-         }
-         cameraToCenter = when {
-          wantsCallClose -> callCloseCenter.copyOf()
-          wantsCloseCamera -> closeCenter.copyOf()
-          else -> wideCenter.copyOf()
-         }
-         cameraTransitionStartNanos = frameTimeNanos
-         cameraTransitionActive = true
-         lastCameraClose = wantsCloseCamera
-         lastCameraCallClose = wantsCallClose
-        }
-        var frameEye = if (cameraTransitionActive) {
-         val linear = ((frameTimeNanos - cameraTransitionStartNanos) / 650_000_000.0).toFloat().coerceIn(0f, 1f)
-         val eased = linear * linear * (3f - 2f * linear)
-         val eye = DoubleArray(3) { i -> cameraFromEye[i] + (cameraToEye[i] - cameraFromEye[i]) * eased }
-         val center = DoubleArray(3) { i -> cameraFromCenter[i] + (cameraToCenter[i] - cameraFromCenter[i]) * eased }
-         if (linear >= 1f) cameraTransitionActive = false
-         Pair(eye, center)
-        } else Pair(
-         when {
-          lastCameraCallClose -> callCloseEye.copyOf()
-          lastCameraClose -> closeEye.copyOf()
-          else -> wideEye.copyOf()
-         },
-         when {
-          lastCameraCallClose -> callCloseCenter.copyOf()
-          lastCameraClose -> closeCenter.copyOf()
-          else -> wideCenter.copyOf()
-         }
-        )
-        val eye = frameEye.first
-        val center = frameEye.second
-        // Translate both camera and look-at target together so Ara stays framed
-        // while walking between rooms; the gentle follow easing avoids jitter.
-        eye[0] += cameraFollowX.toDouble()
-        eye[1] += cameraFollowY.toDouble()
-        eye[2] += cameraFollowZ.toDouble()
-        center[0] += cameraFollowX.toDouble()
-        center[1] += cameraFollowY.toDouble()
-        center[2] += cameraFollowZ.toDouble()
+        val distance = if (speaking) portraitDistance else wideDistance
+        val targetY = if (speaking) 0.48 else -0.02
         camera.lookAt(
-         eye[0], eye[1], eye[2],
-         center[0], center[1], center[2],
-         cameraUp[0].toDouble(), cameraUp[1].toDouble(), cameraUp[2].toDouble()
+         -forwardX * distance, targetY + if (speaking) -0.07 else 0.12, -forwardZ * distance,
+         0.0, targetY, 0.0, 0.0, 1.0, 0.0
         )
-        applyFacialMorphs(viewer.engine, facialMorphHandles, currentActivity, frameTimeNanos)
         viewer.render(frameTimeNanos)
-       } catch (renderError: Throwable) {
-        if (!renderFailureLogged) {
-         renderFailureLogged = true
-         Log.e("RacterAI", "Filament render frame failed", renderError)
-        }
+       } catch (error: Throwable) {
+        Log.e("RacterAI", "Filament frame error", error)
+        modelError = error.message ?: error.javaClass.simpleName
        }
        if (surface.isAttachedToWindow) choreographer.postFrameCallback(this)
       }
      }
-
-     surface.tag = FilamentRenderHandle(viewer, frame)
-     surface.setOnTouchListener(viewer)
+     surface.tag = frame
      surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
       override fun onViewAttachedToWindow(view: android.view.View) {
        choreographer.removeFrameCallback(frame)
@@ -1933,33 +1225,29 @@ val animator = viewer.animator
      })
      surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
     } catch (error: Throwable) {
-      // ModelViewer 1.70 disposes native resources when its SurfaceView detaches.
      modelLoaded = false
      modelError = error.message ?: error.javaClass.simpleName
-     Log.e("RacterAI", "Filament renderer initialization failed", error)
+     Log.e("RacterAI", "Filament session creation failed", error)
     }
     surface
    },
-   onRelease = { releasedView: android.view.SurfaceView ->
-    val handle = releasedView.tag as? FilamentRenderHandle
-    if (handle != null) {
-     android.view.Choreographer.getInstance().removeFrameCallback(handle.frameCallback)
+   update = { },
+   onRelease = { released ->
+    (released.tag as? android.view.Choreographer.FrameCallback)?.let {
+     android.view.Choreographer.getInstance().removeFrameCallback(it)
     }
-    releasedView.setOnTouchListener(null)
-    releasedView.tag = null
+    released.setOnTouchListener(null)
+    released.tag = null
    }
   )
-
   if (!modelLoaded) Column(
    Modifier.align(Alignment.Center).padding(24.dp),
    horizontalAlignment = Alignment.CenterHorizontally
   ) {
-   Box(Modifier.size(150.dp).clip(CircleShape).background(Color(0xFF293447)), contentAlignment = Alignment.Center) {
-    CircularProgressIndicator(color = Accent, strokeWidth = 3.dp)
-   }
+   CircularProgressIndicator(color = Accent, strokeWidth = 3.dp)
    Spacer(Modifier.height(18.dp))
-   Text(if (modelError == null) "Connecting to Rocketbox 3D avatar…" else "Rocketbox 3D avatar could not load", color = Color.White, fontWeight = FontWeight.SemiBold)
-   Text(modelError ?: "Loading character.glb in Filament. The 3D model will appear here automatically.", color = Color.LightGray, fontSize = 11.sp)
+   Text(if (modelError == null) "Loading 3D avatar…" else "3D avatar could not load", color = Color.White, fontWeight = FontWeight.SemiBold)
+   Text(modelError ?: "Loading character.glb with Google Filament.", color = Color.LightGray, fontSize = 11.sp)
   }
  }
 }
