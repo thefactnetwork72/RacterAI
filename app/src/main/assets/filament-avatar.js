@@ -1,4 +1,4 @@
-/* Rocketbox avatar viewer using the pinned SceneView Web API. */
+/* Female Party 01 avatar viewer using the pinned SceneView Web API. */
 (() => {
   let activeViewer = null;
   let loading = false;
@@ -67,7 +67,7 @@
       const modelPath = await ensureCachedModel();
       if (generation !== loadGeneration) return null;
       const modelUrl = new URL(modelPath, document.baseURI).href;
-      setStatus("Loading Rocketbox character model…");
+      setStatus("Loading Female Party 01 character model…");
       console.info("RacterAI model URL:", modelUrl, "frame:", canvas.clientWidth, canvas.clientHeight);
 
       if (activeViewer) {
@@ -86,7 +86,7 @@
       else if (typeof viewer.fitToModels === "function") viewer.fitToModels(1.2);
       if (typeof viewer.setAutoRotate === "function") viewer.setAutoRotate(false);
       if (fallback) fallback.classList.add("hidden");
-      setStatus("Rocketbox Female Adult 08 loaded");
+      setStatus("Female Party 01 loaded");
       console.info("RacterAI avatar rendered successfully.");
       return viewer;
     } catch (error) {
