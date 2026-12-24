@@ -14,7 +14,8 @@ output_path.parent.mkdir(parents=True, exist_ok=True)
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
-bpy.ops.import_scene.fbx(filepath=str(fbx_path), automatic_bone_orientation=False)
+# Blender 5 FBX importer no longer accepts automatic_bone_orientation.
+bpy.ops.import_scene.fbx(filepath=str(fbx_path))
 
 # Repair FBX texture paths and pack all referenced textures into the GLB.
 for image in bpy.data.images:
