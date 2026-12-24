@@ -68,6 +68,7 @@ internal fun VideoAvatarScene(
                 }
                 try {
                     val viewer = ModelViewer(surface)
+                    viewer.autoPlayAnimations = false
                     viewer.view.blendMode = View.BlendMode.OPAQUE
                     viewer.view.renderQuality = viewer.view.renderQuality.apply {
                         hdrColorBuffer = View.QualityLevel.MEDIUM
