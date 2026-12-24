@@ -5,6 +5,9 @@ on:
  workflow_dispatch:
 permissions:
  contents: write
+concurrency:
+ group: racterai-video-avatar-build
+ cancel-in-progress: true
 jobs:
  build:
   runs-on: ubuntu-latest
@@ -52,6 +55,8 @@ jobs:
        echo "New video avatar asset is already pinned in the repository."
       else
        git commit -m "Add new lightweight Female Adult 03 video avatar"
+       git fetch origin main
+       git rebase origin/main
        git push origin HEAD:main
       fi
    - uses: actions/setup-java@v4
