@@ -1,5 +1,0 @@
-Model: Female Adult 03
-Source: https://models.codelove.in/models/female-adult-03/
-Download: https://models.codelove.in/models/female-adult-03.glb
-License: MIT. The source model page states that the license is embedded in the GLB.
-Keep this notice with the model when redistributing.
