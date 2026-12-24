@@ -8,28 +8,28 @@
 <body>
 <header class="topbar">
   <button class="profile" aria-label="Profile"><span class="avatar logo-avatar"></span><span>RacterAI</span></button>
-  <div class="actions"><button id="videoBtn" class="icon-btn" aria-label="Video call">▣</button><button id="menuBtn" class="icon-btn" aria-label="Menu">⋮</button></div>
-  <nav id="menu" class="menu hidden"><button data-page="settings">Settings</button><button data-page="about">About</button><button id="exitBtn">Exit</button></nav>
+  <div class="actions"><button id="videoBtn" class="icon-btn" aria-label="Video call"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3z"/></svg></button><button id="menuBtn" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg></button></div>
+  <nav id="menu" class="menu hidden"><button data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2z"/></svg>Settings</button><button data-page="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>About</button><button id="exitBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg>Exit</button></nav>
 </header>
 <main id="chatPage" class="page">
   <section id="messages" class="messages"><div class="welcome"><div class="brand-mark logo-mark"></div><h1>How can I help?</h1><p>Ask anything. Let's create something great.</p></div></section>
   <div id="imageResult" class="image-result hidden"></div>
-  <form id="composer" class="composer"><textarea id="messageInput" rows="1" placeholder="Message RacterAI…" autocomplete="off"></textarea><button id="sendBtn" class="send-btn" aria-label="Send">↑</button></form>
+  <form id="composer" class="composer"><textarea id="messageInput" rows="1" placeholder="Message RacterAI…" autocomplete="off"></textarea><button id="sendBtn" class="send-btn" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></form>
   <p class="disclaimer">RacterAI can make mistakes. Check important information.</p>
 </main>
 <main id="videoPage" class="page hidden">
   <section class="video-stage"><canvas id="avatarCanvas"></canvas><div id="avatarFallback" class="avatar-fallback"><div class="brand-mark logo-mark"></div><span id="avatarStatus">Ready for a rigged GLB character</span></div><div class="video-caption" id="videoCaption">RacterAI</div></section>
-  <div class="call-controls"><button id="micBtn">Mic</button><button id="speakerBtn">Speaker</button><button id="endCallBtn" class="end-call">End call</button></div>
+  <div class="call-controls"><button id="micBtn" aria-label="Microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-4 0h8"/></svg><span>Mic</span></button><button id="speakerBtn" aria-label="Speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M17 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"/></svg><span>Speaker</span></button><button id="endCallBtn" class="end-call" aria-label="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c4-4 12-4 16 0l-2 4-4-2v-2a7 7 0 0 0-4 0v2l-4 2-2-4z"/></svg><span>End call</span></button></div>
 </main>
 <main id="settingsPage" class="page subpage hidden">
-  <button class="back-btn" data-page="chat">← Back</button><h1>Settings</h1>
+  <button class="back-btn" data-page="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h12"/></svg>Back</button><h1>Settings</h1>
   <label>Cohere API key<input id="apiKey" type="password" placeholder="Paste your Cohere API key"></label>
   <label>Custom personality prompt<textarea id="personality" rows="4" placeholder="Describe how RacterAI should respond…"></textarea></label>
   <label>Custom image prompt<textarea id="imagePrompt" rows="3" placeholder="Visual style, mood, details to include…"></textarea></label>
   <div class="setting-row"><div><b>Pollinations image generation</b><small>Generate images without adding an API key.</small></div><input id="pollinationsEnabled" type="checkbox" checked></div>
   <button id="saveSettings" class="primary-btn">Save settings</button><p id="settingsStatus" class="status"></p>
 </main>
-<main id="aboutPage" class="page subpage hidden"><button class="back-btn" data-page="chat">← Back</button><div class="brand-mark logo-mark"></div><h1>RacterAI</h1><p>A lightweight AI companion.</p><p class="muted">Chat powered by Cohere. Optional image generation powered by Pollinations. 3D rendering uses Google Filament through SceneView Web.</p></main>
+<main id="aboutPage" class="page subpage hidden"><button class="back-btn" data-page="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h12"/></svg>Back</button><div class="brand-mark logo-mark"></div><h1>RacterAI</h1><p>A lightweight AI companion.</p><p class="muted">Chat powered by Cohere. Optional image generation powered by Pollinations. 3D rendering uses Google Filament through SceneView Web.</p></main>
 <script src="https://sceneview.dev/js/filament/filament.js"></script>
 <script src="https://sceneview.dev/js/sceneview.js"></script>
 <script src="filament-avatar.js"></script><script src="app.js"></script>
