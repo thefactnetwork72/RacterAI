@@ -1,25 +1,24 @@
-/* Google Filament Web renderer via SceneView.
- * Validates WebGL2 and the packaged GLB before creating the viewer.
- */
+/* Rocketbox avatar viewer using the pinned SceneView Web API. */
 (() => {
   let activeViewer = null;
   let loading = false;
+  let loadGeneration = 0;
 
   const setStatus = (message) => {
     const status = document.getElementById("avatarStatus");
     if (status) status.textContent = message;
   };
 
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
+
   const hasWebGL2 = () => {
     try {
       const probe = document.createElement("canvas");
       const gl = probe.getContext("webgl2", { alpha: true, antialias: true });
       if (!gl) return false;
-      const renderer = gl.getParameter(gl.RENDERER);
-      const vendor = gl.getParameter(gl.VENDOR);
       const debug = gl.getExtension("WEBGL_debug_renderer_info");
-      const details = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : renderer;
-      console.info("RacterAI WebGL2 ready:", vendor, details);
+      const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      console.info("RacterAI WebGL2 ready:", renderer);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       return true;
     } catch (error) {
@@ -29,63 +28,58 @@
   };
 
   window.loadRacterAvatar = async (modelPath) => {
-    const fallback = document.getElementById("avatarFallback");
-    const canvas = document.getElementById("avatarCanvas");
     if (loading) return null;
     loading = true;
+    const generation = ++loadGeneration;
+    const fallback = document.getElementById("avatarFallback");
+    const canvas = document.getElementById("avatarCanvas");
     if (fallback) fallback.classList.remove("hidden");
+    setStatus("Preparing 3D character…");
 
     try {
+      // Wait until the Video page is visible and the 9:16 canvas has real dimensions.
+      await nextFrame();
+      await nextFrame();
+      if (!canvas || canvas.clientWidth < 10 || canvas.clientHeight < 10) {
+        throw new Error("CANVAS_SIZE_ERROR: 9:16 character frame has no usable size.");
+      }
       if (!hasWebGL2()) {
-        throw new Error("WEBGL2_UNSUPPORTED: Android System WebView/Chrome WebGL2 is unavailable. Update Android System WebView and Chrome, then restart the app.");
+        throw new Error("WEBGL2_UNSUPPORTED: Android System WebView/Chrome WebGL2 is unavailable. Update Android System WebView and Chrome.");
       }
-      if (!window.SceneView || typeof window.SceneView.modelViewer !== "function") {
-        throw new Error("FILAMENT_RUNTIME_MISSING: SceneView/Filament JavaScript did not load. Check internet access and CDN connectivity.");
-      }
-      if (!canvas || canvas.clientWidth === 0 || canvas.clientHeight === 0) {
-        throw new Error("CANVAS_NOT_READY: 3D canvas has no visible size.");
+      if (!window.sceneview || typeof window.sceneview.modelViewer !== "function") {
+        throw new Error("SCENEVIEW_RUNTIME_MISSING: SceneView Web 4.82.1 did not load. Check internet access and CDN connectivity.");
       }
 
       const modelUrl = new URL(modelPath, document.baseURI).href;
-      setStatus("Checking character model asset…");
-      const response = await fetch(modelUrl, { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error("MODEL_ASSET_HTTP_" + response.status + ": " + modelUrl);
-      }
-      const bytes = await response.arrayBuffer();
-      if (bytes.byteLength < 20) {
-        throw new Error("MODEL_ASSET_TOO_SMALL: character.glb is empty or incomplete (" + bytes.byteLength + " bytes).");
-      }
-      const view = new DataView(bytes);
-      const magic = view.getUint32(0, true);
-      const version = view.getUint32(4, true);
-      const declaredLength = view.getUint32(8, true);
-      if (magic !== 0x46546c67) {
-        throw new Error("MODEL_NOT_GLB: character.glb does not start with the glTF binary header.");
-      }
-      if (version !== 2 || declaredLength > bytes.byteLength || declaredLength < 20) {
-        throw new Error("MODEL_GLB_INVALID: GLB version/length mismatch. version=" + version + ", declared=" + declaredLength + ", actual=" + bytes.byteLength);
-      }
-      console.info("RacterAI GLB asset verified:", bytes.byteLength, "bytes");
-      const modelBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" }));
+      setStatus("Loading Rocketbox character model…");
+      console.info("RacterAI model URL:", modelUrl, "frame:", canvas.clientWidth, canvas.clientHeight);
 
       if (activeViewer) {
-        activeViewer.dispose();
+        try { activeViewer.dispose(); } catch (error) { console.warn("Previous viewer dispose:", error); }
         activeViewer = null;
       }
-      setStatus("Loading 3D character with Google Filament…");
-      try {
-        activeViewer = await window.SceneView.modelViewer(canvas, modelBlobUrl, { studio: "dark" });
-      } finally {
-        URL.revokeObjectURL(modelBlobUrl);
+
+      // Load from the APK asset URL directly; avoid copying the 47 MB GLB into a Blob.
+      const viewer = await window.sceneview.modelViewer("avatarCanvas", modelUrl);
+      if (generation !== loadGeneration) {
+        viewer?.dispose?.();
+        return null;
       }
+      activeViewer = viewer;
+
+      // Explicitly fit the imported model to the camera; this prevents an off-screen
+      // or unusually scaled FBX conversion from appearing as an empty black canvas.
+      if (typeof viewer.fitToModels === "function") viewer.fitToModels(1.2);
+      if (typeof viewer.setAutoRotate === "function") viewer.setAutoRotate(false);
+
       if (fallback) fallback.classList.add("hidden");
       setStatus("Rocketbox Female Adult 08 loaded");
-      return activeViewer;
+      console.info("RacterAI avatar rendered successfully.");
+      return viewer;
     } catch (error) {
       console.error("RacterAI avatar diagnostic:", error);
       if (fallback) fallback.classList.remove("hidden");
-      setStatus(error && error.message ? error.message : "UNKNOWN_AVATAR_ERROR: " + String(error));
+      setStatus(error && error.message ? error.message : "AVATAR_RENDER_ERROR: " + String(error));
       return null;
     } finally {
       loading = false;
@@ -93,6 +87,8 @@
   };
 
   window.disposeRacterAvatar = () => {
+    loadGeneration++;
+    loading = false;
     if (activeViewer) {
       try { activeViewer.dispose(); } catch (error) { console.warn(error); }
       activeViewer = null;
