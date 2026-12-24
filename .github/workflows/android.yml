@@ -20,22 +20,35 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Install Blender and download official Rocketbox Female_Adult_08 source
+      - name: Install Blender and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
+          blender --background --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
+      - name: Download official Rocketbox Female_Adult_08 source
+        run: |
           mkdir -p "$RUNNER_TEMP/rocketbox/Textures" app/src/main/assets/models
           BASE="https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Adults/Female_Adult_08"
-          curl -fL --retry 3 "$BASE/Export/Female_Adult_08_facial.fbx" -o "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"
+          download() {
+            local url="$1"
+            local output="$2"
+            for attempt in 1 2 3 4 5; do
+              if curl -fL --connect-timeout 20 --max-time 180 "$url" -o "$output"; then
+                return 0
+              fi
+              echo "Download attempt $attempt failed; waiting before retry."
+              sleep $((attempt * 12))
+            done
+            echo "Unable to download $url"
+            return 1
+          }
+          download "$BASE/Export/Female_Adult_08_facial.fbx" "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"
           for MAP in f008_body_color.tga f008_body_normal.tga f008_body_specular.tga f008_head_color.tga f008_head_normal.tga f008_head_specular.tga f008_opacity_color.tga; do
-            curl -fL --retry 3 "$BASE/Textures/$MAP" -o "$RUNNER_TEMP/rocketbox/Textures/$MAP"
+            download "$BASE/Textures/$MAP" "$RUNNER_TEMP/rocketbox/Textures/$MAP"
           done
       - name: Convert rigged Rocketbox model to optimized GLB
         run: |
-          blender --background --python scripts/export_rocketbox_glb.py -- \
-            --fbx "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx" \
-            --textures "$RUNNER_TEMP/rocketbox/Textures" \
-            --output "$GITHUB_WORKSPACE/app/src/main/assets/models/character.glb"
+          blender --background --python scripts/export_rocketbox_glb.py --             --fbx "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"             --textures "$RUNNER_TEMP/rocketbox/Textures"             --output "$GITHUB_WORKSPACE/app/src/main/assets/models/character.glb"
       - name: Verify generated GLB exists
         run: |
           test -s app/src/main/assets/models/character.glb
