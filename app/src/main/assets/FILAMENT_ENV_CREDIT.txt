@@ -1,3 +1,0 @@
-Environment maps: Filament default studio environment (default_env_ibl.ktx and default_env_skybox.ktx).
-Source: https://github.com/google/filament/tree/e0f90eb519105fa148c750c0f771fce2404043ed/docs/web/assets/helmet/default_env
-Filament is distributed under the Apache License 2.0. Environment maps are downloaded at build time and bundled in the APK.
