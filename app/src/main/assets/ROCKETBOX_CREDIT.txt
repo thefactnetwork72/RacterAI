@@ -1,5 +1,0 @@
-Character: Female_Adult_08 (Microsoft Rocketbox Avatar Library).
-Source: https://github.com/microsoft/Microsoft-Rocketbox
-Converted avatar and animation packs: https://github.com/ch-bas/rocketbox-threejs
-Release: https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0.1.4
-License: MIT. Preserve the original Microsoft Rocketbox copyright and permission notice.
