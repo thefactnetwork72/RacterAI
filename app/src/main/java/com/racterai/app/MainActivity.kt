@@ -1146,8 +1146,8 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      val camera = viewer.camera
      val direction = camera.getForwardVector(null)
      val horizontal = kotlin.math.sqrt(direction[0] * direction[0] + direction[2] * direction[2]).coerceAtLeast(0.0001f)
-     val forwardX = direction[0] / horizontal
-     val forwardZ = direction[2] / horizontal
+     val forwardX = (direction[0] / horizontal).toDouble()
+     val forwardZ = (direction[2] / horizontal).toDouble()
      var viewportWidth = 0
      var viewportHeight = 0
      var wideDistance = 3.6
