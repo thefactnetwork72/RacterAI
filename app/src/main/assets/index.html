@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#171719"><title>RacterAI</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="logo.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
-  <button class="profile" aria-label="Profile"><span class="avatar">R</span><span>RacterAI</span></button>
+  <button class="profile" aria-label="Profile"><span class="avatar logo-avatar"></span><span>RacterAI</span></button>
   <div class="actions"><button id="videoBtn" class="icon-btn" aria-label="Video call">▣</button><button id="menuBtn" class="icon-btn" aria-label="Menu">⋮</button></div>
   <nav id="menu" class="menu hidden"><button data-page="settings">Settings</button><button data-page="about">About</button><button id="exitBtn">Exit</button></nav>
 </header>
 <main id="chatPage" class="page">
-  <section id="messages" class="messages"><div class="welcome"><div class="brand-mark">R</div><h1>How can I help?</h1><p>Ask anything. Let's create something great.</p></div></section>
+  <section id="messages" class="messages"><div class="welcome"><div class="brand-mark logo-mark"></div><h1>How can I help?</h1><p>Ask anything. Let's create something great.</p></div></section>
   <div id="imageResult" class="image-result hidden"></div>
   <form id="composer" class="composer"><textarea id="messageInput" rows="1" placeholder="Message RacterAI…" autocomplete="off"></textarea><button id="sendBtn" class="send-btn" aria-label="Send">↑</button></form>
   <p class="disclaimer">RacterAI can make mistakes. Check important information.</p>
 </main>
 <main id="videoPage" class="page hidden">
-  <section class="video-stage"><canvas id="avatarCanvas"></canvas><div id="avatarFallback" class="avatar-fallback"><div class="brand-mark">R</div><span id="avatarStatus">Ready for a rigged GLB character</span></div><div class="video-caption" id="videoCaption">RacterAI</div></section>
+  <section class="video-stage"><canvas id="avatarCanvas"></canvas><div id="avatarFallback" class="avatar-fallback"><div class="brand-mark logo-mark"></div><span id="avatarStatus">Ready for a rigged GLB character</span></div><div class="video-caption" id="videoCaption">RacterAI</div></section>
   <div class="call-controls"><button id="micBtn">Mic</button><button id="speakerBtn">Speaker</button><button id="endCallBtn" class="end-call">End call</button></div>
 </main>
 <main id="settingsPage" class="page subpage hidden">
@@ -29,9 +29,8 @@
   <div class="setting-row"><div><b>Pollinations image generation</b><small>Generate images without adding an API key.</small></div><input id="pollinationsEnabled" type="checkbox" checked></div>
   <button id="saveSettings" class="primary-btn">Save settings</button><p id="settingsStatus" class="status"></p>
 </main>
-<main id="aboutPage" class="page subpage hidden"><button class="back-btn" data-page="chat">← Back</button><div class="brand-mark">R</div><h1>RacterAI</h1><p>A lightweight AI companion.</p><p class="muted">Chat powered by Cohere. Optional image generation powered by Pollinations. 3D rendering uses Google Filament through SceneView Web.</p></main>
+<main id="aboutPage" class="page subpage hidden"><button class="back-btn" data-page="chat">← Back</button><div class="brand-mark logo-mark"></div><h1>RacterAI</h1><p>A lightweight AI companion.</p><p class="muted">Chat powered by Cohere. Optional image generation powered by Pollinations. 3D rendering uses Google Filament through SceneView Web.</p></main>
 <script src="https://sceneview.dev/js/filament/filament.js"></script>
 <script src="https://sceneview.dev/js/sceneview.js"></script>
-<script src="filament-avatar.js"></script>
-<script src="app.js"></script>
+<script src="filament-avatar.js"></script><script src="app.js"></script>
 </body></html>
