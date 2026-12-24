@@ -58,15 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.google.android.filament.Camera
-import com.google.android.filament.Filament
-import com.google.android.filament.gltfio.AssetLoader
-import com.google.android.filament.gltfio.FilamentAsset
-import com.google.android.filament.gltfio.ResourceLoader
-import com.google.android.filament.gltfio.UbershaderProvider
-import com.google.android.filament.View
-import com.google.android.filament.utils.ModelViewer
-import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -318,11 +309,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
  }
  override fun onDestroy() { stopVoice(); recognizer?.destroy(); tts?.shutdown(); super.onDestroy() }
  companion object {
-  init {
-   // Filament and its utility materials must be initialized before ModelViewer creates an Engine.
-   Filament.init()
-   Utils.init()
-  }
   @Volatile var pendingVoiceText: String? = null
   @Volatile var pendingVoiceError: String? = null
   @Volatile var audioState: String = "idle"
@@ -588,7 +574,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   }
   Box(Modifier.fillMaxSize().background(pageBg).imePadding()) {
    if (videoMode) {
-    FilamentAvatar(Modifier.fillMaxSize(), avatarActivity)
+    Box(Modifier.fillMaxSize().background(Color(0xFF263445)))
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { onStop(); MainActivity.pendingVoiceText = null; MainActivity.pendingVoiceError = null; MainActivity.audioState = "idle"; micAudioState = "idle"; videoMode = false; voiceMode = false; micOn = false; avatarActivity = "idle" }) {
@@ -848,66 +834,6 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
  }
 }
 
-private data class FilamentRenderHandle(
- val viewer: ModelViewer,
- val frameCallback: android.view.Choreographer.FrameCallback
-)
-
-private data class HomeAvatarMotion(val rootInstance: Int, val baseTransform: FloatArray)
-
-private data class HomePropMotion(val name: String, val entity: Int, val baseParent: Int, val baseTransform: FloatArray, val activity: String, var attached: Boolean = false)
-
-private fun readAssetDirect(context: Context, assetName: String): ByteBuffer {
- context.assets.open(assetName).use { input ->
-  val expectedBytes = input.available()
-  require(expectedBytes >= 12) { "Asset is missing or too small: $assetName" }
-  val buffer = ByteBuffer.allocateDirect(expectedBytes)
-  val chunk = ByteArray(1024 * 1024)
-  while (true) {
-   val count = input.read(chunk)
-   if (count < 0) break
-   if (count == 0) continue
-   require(buffer.remaining() >= count) { "Asset size changed while reading: $assetName" }
-   buffer.put(chunk, 0, count)
-  }
-  buffer.flip()
-  require(buffer.remaining() == expectedBytes) { "Asset is incomplete: $assetName" }
-  return buffer
- }
-}
-
-private fun homeActivityOffset(activity: String): FloatArray {
- // Offsets are relative to Ara's original spawn point at the apartment's centre.
- // The apartment is a 12.32 m × 12.13 m walkable layout; keep paths inside its bounds.
- return when (activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT))) {
-  "cooking" -> floatArrayOf(-1.55f, 0f, -1.25f)
-  "making_tea" -> floatArrayOf(-1.35f, 0f, -1.05f)
-  "washing_dishes" -> floatArrayOf(-1.8f, 0f, -0.55f)
-  "serving" -> floatArrayOf(0.85f, 0f, -1.15f)
-  "setting_table" -> floatArrayOf(0.75f, 0f, -1.0f)
-  "cleaning" -> floatArrayOf(1.25f, 0f, 0.45f)
-  "laundry" -> floatArrayOf(-1.15f, 0f, 1.05f)
-  "gardening" -> floatArrayOf(-3.0f, 0f, 0.15f)
-  "reading" -> floatArrayOf(1.55f, 0f, 0.75f)
-  "relaxing" -> floatArrayOf(1.7f, 0f, 0.05f)
-  else -> floatArrayOf(0f, 0f, 0f)
- }
-}
-
-private fun isHomeActivity(activity: String): Boolean =
- activity.lowercase(Locale.ROOT).substringAfter("speaking_", activity.lowercase(Locale.ROOT)) in setOf(
-  "cooking", "making_tea", "serving", "washing_dishes", "cleaning",
-  "laundry", "gardening", "reading", "relaxing", "setting_table",
-  "teasing", "playful", "winking", "hair_flip", "dancing", "posing"
- )
-
-private data class FacialMorphHandle(
- val instance: Int,
- val weights: FloatArray,
- val smoothedWeights: FloatArray = FloatArray(weights.size),
- var lastFrameNanos: Long = 0L
-)
-
 private data class ConversationBehavior(val activity: String, val expression: String)
 
 /**
@@ -1042,215 +968,6 @@ private fun deriveConversationBehavior(userMessage: String, reply: String): Conv
  }
 }
 
-private fun applyFacialMorphs(
- engine: com.google.android.filament.Engine,
- handles: List<FacialMorphHandle>,
- activity: String,
- frameTimeNanos: Long
-) {
- if (handles.isEmpty()) return
- val renderables = engine.renderableManager
- val speaking = activity.startsWith("speaking", ignoreCase = true)
- val timeMs = frameTimeNanos / 1_000_000L
- val normalizedActivity = activity.lowercase(Locale.ROOT)
- val activityKey = normalizedActivity.substringAfter("speaking_", normalizedActivity)
- val expression = when (activityKey) {
-  "listening" -> "listening"
-  "thinking" -> "thinking"
-  else -> MainActivity.currentExpression
- }
- for (handle in handles) {
-  val w = handle.weights
-  w.fill(0f)
-  when (expression) {
-   "happy" -> { w[12] = 0.72f; w[4] = 0.18f; w[5] = 0.18f; w[8] = 0.12f }
-   "playful", "teasing" -> { w[12] = 0.86f; w[4] = 0.24f; w[5] = 0.24f; w[8] = 0.18f; w[6] = 0.08f }
-   "sad" -> { w[13] = 0.62f; w[8] = 0.48f; w[6] = 0.12f; w[7] = 0.12f }
-   "surprised" -> { w[2] = 0.68f; w[3] = 0.68f; w[8] = 0.72f; w[11] = 0.22f }
-   "angry" -> { w[6] = 0.55f; w[7] = 0.55f; w[15] = 0.30f }
-   "listening" -> { w[12] = 0.22f; w[4] = 0.08f; w[5] = 0.08f }
-   "thinking" -> { w[6] = 0.12f; w[7] = 0.12f; w[12] = 0.08f }
-   else -> { w[12] = 0.10f }
-  }
-  // Irregular, short blinks avoid the visibly mechanical fixed-interval loop.
-  val blinkSecond = timeMs / 1000L
-  val blinkWithinSecond = timeMs % 1000L
-  val blinkSeed = (blinkSecond * 1103515245L + 12345L) and 0x7fffffffL
-  val blink = if (blinkSeed % 5L == 0L && blinkWithinSecond < 150L) {
-   val phase = blinkWithinSecond / 150f
-   if (phase < 0.45f) phase / 0.45f else (1f - phase) / 0.55f
-  } else 0f
-  w[0] = blink.coerceIn(0f, 1f)
-  w[1] = blink.coerceIn(0f, 1f)
-  // A brief one-eye wink gives teasing/playful replies a distinct expression.
-  if (expression == "playful" || expression == "teasing" ||
-      activityKey in setOf("teasing", "playful", "winking")) {
-   val winkPhase = (timeMs % 3200L).toFloat() / 3200f
-   if (winkPhase < 0.055f) w[0] = 0.92f
-  }
-  if (speaking) {
-   val supplied = MainActivity.currentViseme
-   val fallback = intArrayOf(29, 30, 31, 32, 33, 20, 21, 23, 27, 28)
-   val viseme = if (supplied in 20..33) supplied else fallback[((timeMs / 115L) % fallback.size).toInt()]
-   w[viseme] = if (viseme in 29..33) 0.82f else 0.62f
-   w[11] = if (viseme == 29 || viseme == 32) 0.48f else 0.22f
-  }
-  // Ease expressions and mouth shapes rather than snapping morph weights.
-  // Blinks and speech visemes remain responsive; emotion changes are softer.
-  val deltaSeconds = if (handle.lastFrameNanos > 0L) {
-   ((frameTimeNanos - handle.lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.1f)
-  } else 1f / 60f
-  for (index in w.indices) {
-   val timeConstant = if (index in 0..1 || (speaking && index in 20..33)) 0.045f else 0.18f
-   val blend = 1f - kotlin.math.exp(-deltaSeconds / timeConstant)
-   handle.smoothedWeights[index] += (w[index] - handle.smoothedWeights[index]) * blend
-  }
-  handle.lastFrameNanos = frameTimeNanos
-  renderables.setMorphWeights(handle.instance, handle.smoothedWeights, 0)
- }
-}
-
-@Composable
-private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "idle") {
- var modelLoaded by remember { mutableStateOf(false) }
- var modelError by remember { mutableStateOf<String?>(null) }
- val currentActivity by rememberUpdatedState(activity)
- Box(modifier.fillMaxSize().background(Color(0xFF263445))) {
-  AndroidView(
-   modifier = Modifier.fillMaxSize(),
-   factory = { context ->
-    val surface = android.view.SurfaceView(context).apply {
-     holder.setFormat(android.graphics.PixelFormat.OPAQUE)
-     setZOrderOnTop(false)
-     setBackgroundColor(android.graphics.Color.rgb(38, 52, 69))
-    }
-    val choreographer = android.view.Choreographer.getInstance()
-    try {
-     val viewer = ModelViewer(surface, uiHelper = com.google.android.filament.android.UiHelper(
-      com.google.android.filament.android.UiHelper.ContextErrorPolicy.DONT_CHECK
-     ))
-     viewer.view.blendMode = View.BlendMode.OPAQUE
-     viewer.renderer.clearOptions = viewer.renderer.clearOptions.apply {
-      clear = true
-      clearColor = floatArrayOf(0.149f, 0.204f, 0.271f, 1f)
-     }
-     viewer.scene.skybox = null
-     val glb = readAssetDirect(context, "character.glb")
-     viewer.loadModelGlb(glb)
-     val asset = requireNotNull(viewer.asset) { "Unable to load character.glb" }
-     viewer.transformToUnitCube()
-     val renderableCount = asset.renderableEntities.count { entity ->
-      viewer.engine.renderableManager.getInstance(entity) != 0
-     }
-     require(renderableCount > 0) { "character.glb has no renderable meshes" }
-     val camera = viewer.camera
-     val direction = camera.getForwardVector(null)
-     val horizontal = kotlin.math.sqrt(direction[0] * direction[0] + direction[2] * direction[2]).coerceAtLeast(0.0001f)
-     val forwardX = (direction[0] / horizontal).toDouble()
-     val forwardZ = (direction[2] / horizontal).toDouble()
-     var viewportWidth = 0
-     var viewportHeight = 0
-     var wideDistance = 3.6
-     var portraitDistance = 1.45
-     fun fitCamera() {
-      val w = surface.width.coerceAtLeast(1)
-      val h = surface.height.coerceAtLeast(1)
-      if (w == viewportWidth && h == viewportHeight) return
-      viewportWidth = w; viewportHeight = h
-      val aspect = w.toDouble() / h.toDouble()
-      val fov = 35.0
-      camera.setProjection(fov, aspect, 0.05, 100.0, Camera.Fov.VERTICAL)
-      val tangent = kotlin.math.tan(Math.toRadians(fov / 2.0))
-      wideDistance = maxOf(1.12 / tangent, (0.46 / aspect) / tangent, 3.35)
-      portraitDistance = maxOf(1.35, wideDistance * 0.39)
-     }
-     val animator = viewer.animator
-     fun findClip(terms: List<String>): Int {
-      if (animator == null) return -1
-      return (0 until animator.animationCount).firstOrNull { index ->
-       val name = animator.getAnimationName(index)?.lowercase(Locale.ROOT).orEmpty()
-       terms.any(name::contains)
-      } ?: -1
-     }
-     val neutralClip = findClip(listOf("idle_neutral", "idle_breathe", "idle", "stand", "rest"))
-     val talkClip = findClip(listOf("gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_neutral_01", "talk"))
-     var activeClip = -1
-     var clipStartedAt = 0L
-     var lastSpeaking = false
-     modelLoaded = true
-     modelError = null
-     Log.i("RacterAI", "Filament ready; renderables=" + renderableCount + ", clips=" + (animator?.animationCount ?: 0))
-     val frame = object : android.view.Choreographer.FrameCallback {
-      override fun doFrame(frameTimeNanos: Long) {
-       if (!surface.isAttachedToWindow) return
-       try {
-        fitCamera()
-        val speaking = currentActivity.startsWith("speaking", true) ||
-         MainActivity.audioState == "output" || MainActivity.audioState == "duplex"
-        val selected = if (speaking && talkClip >= 0) talkClip else neutralClip
-        if (selected != activeClip || speaking != lastSpeaking) {
-         activeClip = selected
-         lastSpeaking = speaking
-         clipStartedAt = frameTimeNanos
-        }
-        if (animator != null && activeClip >= 0) {
-         val duration = animator.getAnimationDuration(activeClip).coerceAtLeast(0.05f)
-         val elapsed = ((frameTimeNanos - clipStartedAt) / 1_000_000_000f) % duration
-         animator.applyAnimation(activeClip, elapsed)
-         animator.updateBoneMatrices()
-        }
-        val distance = if (speaking) portraitDistance else wideDistance
-        val targetY = if (speaking) 0.48 else -0.02
-        camera.lookAt(
-         -forwardX * distance, targetY + if (speaking) -0.07 else 0.12, -forwardZ * distance,
-         0.0, targetY, 0.0, 0.0, 1.0, 0.0
-        )
-        viewer.render(frameTimeNanos)
-       } catch (error: Throwable) {
-        Log.e("RacterAI", "Filament frame error", error)
-        modelError = error.message ?: error.javaClass.simpleName
-       }
-       if (surface.isAttachedToWindow) choreographer.postFrameCallback(this)
-      }
-     }
-     surface.tag = frame
-     surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-      override fun onViewAttachedToWindow(view: android.view.View) {
-       choreographer.removeFrameCallback(frame)
-       choreographer.postFrameCallback(frame)
-      }
-      override fun onViewDetachedFromWindow(view: android.view.View) {
-       choreographer.removeFrameCallback(frame)
-      }
-     })
-     surface.post { if (surface.isAttachedToWindow) choreographer.postFrameCallback(frame) }
-    } catch (error: Throwable) {
-     modelLoaded = false
-     modelError = error.message ?: error.javaClass.simpleName
-     Log.e("RacterAI", "Filament session creation failed", error)
-    }
-    surface
-   },
-   update = { },
-   onRelease = { released ->
-    (released.tag as? android.view.Choreographer.FrameCallback)?.let {
-     android.view.Choreographer.getInstance().removeFrameCallback(it)
-    }
-    released.setOnTouchListener(null)
-    released.tag = null
-   }
-  )
-  if (!modelLoaded) Column(
-   Modifier.align(Alignment.Center).padding(24.dp),
-   horizontalAlignment = Alignment.CenterHorizontally
-  ) {
-   CircularProgressIndicator(color = Accent, strokeWidth = 3.dp)
-   Spacer(Modifier.height(18.dp))
-   Text(if (modelError == null) "Loading 3D avatar…" else "3D avatar could not load", color = Color.White, fontWeight = FontWeight.SemiBold)
-   Text(modelError ?: "Loading character.glb with Google Filament.", color = Color.LightGray, fontSize = 11.sp)
-  }
- }
-}
 @Composable
 private fun SettingsDialog(apiKey: String, onKey: (String) -> Unit, personality: String, onPersonality: (String) -> Unit,
  language: String, onLanguage: (String) -> Unit, darkTheme: Boolean, onTheme: (Boolean) -> Unit,
