@@ -75,13 +75,15 @@
         activeViewer = null;
       }
 
-      const viewer = await window.sceneview.modelViewer("avatarCanvas", modelUrl);
+      const viewer = await window.sceneview.modelViewer("avatarCanvas", modelUrl, { studio: "light" });
       if (generation !== loadGeneration) {
         viewer?.dispose?.();
         return null;
       }
       activeViewer = viewer;
-      if (typeof viewer.fitToModels === "function") viewer.fitToModels(1.2);
+      if (typeof viewer.whenReady === "function") await viewer.whenReady();
+      if (typeof viewer.frameModel === "function") viewer.frameModel({ fill: 0.78 });
+      else if (typeof viewer.fitToModels === "function") viewer.fitToModels(1.2);
       if (typeof viewer.setAutoRotate === "function") viewer.setAutoRotate(false);
       if (fallback) fallback.classList.add("hidden");
       setStatus("Rocketbox Female Adult 08 loaded");
