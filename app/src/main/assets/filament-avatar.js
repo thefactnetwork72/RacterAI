@@ -11,6 +11,20 @@
 
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
+  const ensureCachedModel = () => new Promise((resolve, reject) => {
+    if (!window.RacterNative || typeof window.RacterNative.ensureAvatarModel !== "function") {
+      resolve("https://raw.githubusercontent.com/thefactnetwork72/RacterAI/main/models/character.glb");
+      return;
+    }
+    const timeout = setTimeout(() => reject(new Error("MODEL_DOWNLOAD_TIMEOUT: Character download took too long. Check your internet connection and try again.")), 240000);
+    window.onRacterAvatarModelReady = (success, message) => {
+      clearTimeout(timeout);
+      if (success) resolve("/assets/models/character.glb");
+      else reject(new Error("MODEL_DOWNLOAD_ERROR: " + message));
+    };
+    window.RacterNative.ensureAvatarModel();
+  });
+
   const hasWebGL2 = () => {
     try {
       const probe = document.createElement("canvas");
@@ -27,17 +41,16 @@
     }
   };
 
-  window.loadRacterAvatar = async (modelPath) => {
+  window.loadRacterAvatar = async () => {
     if (loading) return null;
     loading = true;
     const generation = ++loadGeneration;
     const fallback = document.getElementById("avatarFallback");
     const canvas = document.getElementById("avatarCanvas");
     if (fallback) fallback.classList.remove("hidden");
-    setStatus("Preparing 3D character…");
+    setStatus("Preparing character model…");
 
     try {
-      // Wait until the Video page is visible and the 9:16 canvas has real dimensions.
       await nextFrame();
       await nextFrame();
       if (!canvas || canvas.clientWidth < 10 || canvas.clientHeight < 10) {
@@ -50,6 +63,9 @@
         throw new Error("SCENEVIEW_RUNTIME_MISSING: SceneView Web 4.82.1 did not load. Check internet access and CDN connectivity.");
       }
 
+      setStatus("Checking saved character model…");
+      const modelPath = await ensureCachedModel();
+      if (generation !== loadGeneration) return null;
       const modelUrl = new URL(modelPath, document.baseURI).href;
       setStatus("Loading Rocketbox character model…");
       console.info("RacterAI model URL:", modelUrl, "frame:", canvas.clientWidth, canvas.clientHeight);
@@ -59,19 +75,14 @@
         activeViewer = null;
       }
 
-      // Load from the APK asset URL directly; avoid copying the 47 MB GLB into a Blob.
       const viewer = await window.sceneview.modelViewer("avatarCanvas", modelUrl);
       if (generation !== loadGeneration) {
         viewer?.dispose?.();
         return null;
       }
       activeViewer = viewer;
-
-      // Explicitly fit the imported model to the camera; this prevents an off-screen
-      // or unusually scaled FBX conversion from appearing as an empty black canvas.
       if (typeof viewer.fitToModels === "function") viewer.fitToModels(1.2);
       if (typeof viewer.setAutoRotate === "function") viewer.setAutoRotate(false);
-
       if (fallback) fallback.classList.add("hidden");
       setStatus("Rocketbox Female Adult 08 loaded");
       console.info("RacterAI avatar rendered successfully.");
