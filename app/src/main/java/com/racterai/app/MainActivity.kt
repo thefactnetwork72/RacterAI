@@ -496,7 +496,7 @@ private fun AraHome(onSpeak: (String) -> Unit, onListen: () -> Unit, onStop: () 
   }
   Box(Modifier.fillMaxSize().background(pageBg).imePadding()) {
    if (videoMode) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF263445)))
+    VideoAvatarScene(Modifier.fillMaxSize(), speaking = micAudioState == "output" || micAudioState == "duplex")
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
      Row(Modifier.fillMaxWidth().background(panelBg.copy(alpha = .94f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { onStop(); MainActivity.pendingVoiceText = null; MainActivity.pendingVoiceError = null; MainActivity.audioState = "idle"; micAudioState = "idle"; videoMode = false; voiceMode = false; micOn = false; avatarActivity = "idle" }) {
