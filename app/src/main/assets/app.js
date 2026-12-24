@@ -1,8 +1,20 @@
 const $=id=>document.getElementById(id);
 const pages=["chat","video","settings","about"];
 let history=[];
-let avatarLoadStarted=false;
-function showPage(name){pages.forEach(p=>$(p+"Page").classList.toggle("hidden",p!==name));$("menu").classList.add("hidden");if(name==="video"&&!avatarLoadStarted){avatarLoadStarted=true;setTimeout(()=>{if(window.loadRacterAvatar)window.loadRacterAvatar("models/character.glb")},120)}}
+let avatarLoadTimer=null;
+function showPage(name){
+  pages.forEach(p=>$(p+"Page").classList.toggle("hidden",p!==name));
+  $("menu").classList.add("hidden");
+  if(name==="video"){
+    clearTimeout(avatarLoadTimer);
+    avatarLoadTimer=setTimeout(()=>{
+      if(window.loadRacterAvatar) window.loadRacterAvatar("models/character.glb");
+      else $("avatarStatus").textContent="FILAMENT_RUNTIME_MISSING: SceneView script is unavailable.";
+    },250);
+  }else if(window.disposeRacterAvatar){
+    window.disposeRacterAvatar();
+  }
+}
 function loadSettings(){ $("apiKey").value=localStorage.getItem("cohereKey")||"";$("personality").value=localStorage.getItem("personality")||"";$("imagePrompt").value=localStorage.getItem("imagePrompt")||"";$("pollinationsEnabled").checked=localStorage.getItem("pollinationsEnabled")!=="false"}
 function addBubble(text,who){const el=document.createElement("div");el.className="bubble "+who;el.textContent=text;$("messages").appendChild(el);$("messages").scrollTop=$("messages").scrollHeight;return el}
 async function cohere(messages,system){const key=localStorage.getItem("cohereKey");if(!key)throw new Error("Add your Cohere API key in Settings first.");const response=await fetch("https://api.cohere.com/v2/chat",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:"command-a-03-2025",messages:[{role:"system",content:system},...messages.map(m=>({role:m.role,content:m.content}))]})});if(!response.ok)throw new Error("Cohere request failed ("+response.status+"). Check your API key and connection.");const data=await response.json();return data.message?.content?.map(x=>x.text||"").join("")||"I couldn't generate a response."}
