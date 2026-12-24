@@ -68,7 +68,6 @@ internal fun VideoAvatarScene(
                 }
                 try {
                     val viewer = ModelViewer(surface)
-                    viewer.autoPlayAnimations = false
                     viewer.view.blendMode = View.BlendMode.OPAQUE
                     viewer.view.renderQuality = viewer.view.renderQuality.apply {
                         hdrColorBuffer = View.QualityLevel.MEDIUM
@@ -82,8 +81,9 @@ internal fun VideoAvatarScene(
                         viewer.engine,
                         videoAvatarAsset(context, "default_env_ibl.ktx")
                     )
-                    ibl.indirectLight.intensity = 28_000.0f
-                    viewer.scene.indirectLight = ibl.indirectLight
+                    val indirectLight = requireNotNull(ibl.indirectLight) { "Environment IBL could not be created" }
+                    indirectLight.intensity = 28_000.0f
+                    viewer.scene.indirectLight = indirectLight
                     viewer.indirectLightCubemap = ibl.cubemap
 
                     val sky = KTX1Loader.createSkybox(
@@ -182,11 +182,11 @@ internal fun VideoAvatarScene(
                 surface
             },
             update = { },
-            onRelease = { released ->
+            onRelease = { released: SurfaceView ->
                 (released.tag as? VideoAvatarSession)?.let { session ->
                     Choreographer.getInstance().removeFrameCallback(session.frame)
-                    session.viewer.destroy()
                 }
+                // Filament 1.70 ModelViewer owns the SurfaceView detach cleanup.
                 released.tag = null
             }
         )
