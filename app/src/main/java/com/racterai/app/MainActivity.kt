@@ -1115,14 +1115,14 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
  var modelLoaded by remember { mutableStateOf(false) }
  var modelError by remember { mutableStateOf<String?>(null) }
  val currentActivity by rememberUpdatedState(activity)
- Box(modifier.fillMaxSize().background(Color(0xFF10151D))) {
+ Box(modifier.fillMaxSize().background(Color(0xFF263445))) {
   AndroidView(
    modifier = Modifier.fillMaxSize(),
    factory = { context ->
     val surface = android.view.SurfaceView(context).apply {
      holder.setFormat(android.graphics.PixelFormat.OPAQUE)
      setZOrderOnTop(false)
-     setBackgroundColor(android.graphics.Color.rgb(16, 21, 29))
+     setBackgroundColor(android.graphics.Color.rgb(38, 52, 69))
     }
     val choreographer = android.view.Choreographer.getInstance()
     try {
@@ -1132,7 +1132,7 @@ private fun FilamentAvatar(modifier: Modifier = Modifier, activity: String = "id
      viewer.view.blendMode = View.BlendMode.OPAQUE
      viewer.renderer.clearOptions = viewer.renderer.clearOptions.apply {
       clear = true
-      clearColor = floatArrayOf(0.035f, 0.045f, 0.065f, 1f)
+      clearColor = floatArrayOf(0.149f, 0.204f, 0.271f, 1f)
      }
      viewer.scene.skybox = null
      val glb = readAssetDirect(context, "character.glb")
