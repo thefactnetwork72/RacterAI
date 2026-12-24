@@ -31,7 +31,8 @@ jobs:
           blender --background --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
       - name: Download official Rocketbox Female_Adult_08 source
         run: |
-          mkdir -p "$RUNNER_TEMP/rocketbox/Textures" models
+          ROOT="$RUNNER_TEMP/rocketbox/Adults/Female_Adult_08"
+          mkdir -p "$ROOT/Export" "$ROOT/Textures" models
           BASE="https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Adults/Female_Adult_08"
           download() {
             local url="$1"
@@ -46,9 +47,9 @@ jobs:
             echo "Unable to download $url"
             return 1
           }
-          download "$BASE/Export/Female_Adult_08_facial.fbx" "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"
+          download "$BASE/Export/Female_Adult_08_facial.fbx" "$ROOT/Export/Female_Adult_08_facial.fbx"
           for MAP in f008_body_color.tga f008_body_normal.tga f008_body_specular.tga f008_head_color.tga f008_head_normal.tga f008_head_specular.tga f008_opacity_color.tga; do
-            download "$BASE/Textures/$MAP" "$RUNNER_TEMP/rocketbox/Textures/$MAP"
+            download "$BASE/Textures/$MAP" "$ROOT/Textures/$MAP"
           done
       - name: Convert rigged Rocketbox model to repository GLB
         run: |
