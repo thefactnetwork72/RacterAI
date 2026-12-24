@@ -52,7 +52,7 @@ jobs:
           done
       - name: Convert rigged Rocketbox model to repository GLB
         run: |
-          blender --background --python scripts/export_rocketbox_glb.py --             --fbx "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"             --textures "$RUNNER_TEMP/rocketbox/Textures"             --output "$GITHUB_WORKSPACE/models/character.glb"
+          blender --background --python scripts/export_rocketbox_glb.py --             --input "$RUNNER_TEMP/rocketbox/Adults/Female_Adult_08/Export"             --name "Female_Adult_08"             --output "$GITHUB_WORKSPACE/models/character.glb"             --report "$RUNNER_TEMP/rocketbox/Female_Adult_08-report.json"
           test -s models/character.glb
           sha256sum models/character.glb > models/character.sha256
           ls -lh models/character.glb models/character.sha256
