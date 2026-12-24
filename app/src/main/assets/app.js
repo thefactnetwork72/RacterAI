@@ -12,7 +12,7 @@ $("menuBtn").onclick=()=>$("menu").classList.toggle("hidden");
 $("menu").addEventListener("click",e=>{const p=e.target.dataset.page;if(p)showPage(p)});
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("videoBtn").onclick=()=>showPage("video");$("endCallBtn").onclick=()=>showPage("chat");
-$("exitBtn").onclick=()=>{showPage("chat");addBubble("You can close RacterAI from your Android app switcher.","assistant")};
+$("exitBtn").onclick=()=>{if(window.RacterNative&&window.RacterNative.exitApp)window.RacterNative.exitApp();else window.close()};
 $("composer").addEventListener("submit",e=>{e.preventDefault();send()});
 $("messageInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
 $("messageInput").addEventListener("input",e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,130)+"px"});
