@@ -84,6 +84,44 @@ def import_fbx(folder, name):
 
 # --------------------------------------------------------------------------- inspection
 
+
+def select_mobile_lod(meshes):
+    """Keep one complete Rocketbox LOD for a good mobile quality/size balance."""
+    priorities = ("midpoly", "lowpoly", "ultralowpoly", "hipoly")
+    available = {
+        level: [o for o in meshes if f"_{level}_" in o.name.lower()]
+        for level in priorities
+    }
+    chosen = next((level for level in priorities if available[level]), None)
+    if not chosen:
+        log("No named LOD found; keeping imported meshes unchanged.")
+        return meshes, "original"
+    keep = available[chosen]
+    for obj in meshes:
+        if obj not in keep:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    log(f"Mobile LOD: {chosen}; kept {len(keep)} mesh objects")
+    return keep, chosen
+
+
+def limit_texture_resolution(max_dimension=2048):
+    """Downscale oversized textures while preserving alpha and all PBR maps."""
+    changed = []
+    seen = set()
+    for image in bpy.data.images:
+        if image.source != "FILE" or image.name in seen:
+            continue
+        seen.add(image.name)
+        width, height = image.size
+        largest = max(width, height)
+        if largest > max_dimension:
+            scale = max_dimension / largest
+            image.scale(max(1, round(width * scale)), max(1, round(height * scale)))
+            changed.append(f"{image.name}:{width}x{height}->{image.size[0]}x{image.size[1]}")
+    log("Texture downscale: " + (", ".join(changed) if changed else "none needed"))
+    return changed
+
+
 def describe(arm, meshes, src):
     info = {"source": os.path.basename(src), "objects": [], "meshes": [], "materials": []}
     for o in bpy.data.objects:
@@ -465,11 +503,16 @@ def main():
     src = import_fbx(folder, args.name)
     arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    if len(arms) == 1 and meshes:
+        meshes, mobile_lod = select_mobile_lod(meshes)
+    else:
+        mobile_lod = "unavailable"
     if len(arms) != 1 or not meshes:
         raise SystemExit(f"expected one armature and some meshes, got {len(arms)} and {len(meshes)}")
     arm = arms[0]
     report = describe(arm, meshes, src)
     report["lodLevels"] = lod_levels(meshes)
+    report["selectedMobileLod"] = mobile_lod
     report["importedArmatureTransform"] = {
         "location": [round(v, 4) for v in arm.location],
         "rotationDeg": [round(math.degrees(v), 2) for v in arm.rotation_euler],
@@ -491,6 +534,7 @@ def main():
     report["missingColor"] = [n for n, m in report["materialTextures"].items() if "color" in m["missing"]]
     report["missingMaps"] = {n: m["missing"] for n, m in report["materialTextures"].items() if m["missing"]}
 
+    report["textureDownscales"] = limit_texture_resolution(2048)
     export(args.output)
     log(f"wrote {args.output}")
     if args.report:
