@@ -86,26 +86,50 @@ def import_fbx(folder, name):
 
 
 def select_mobile_lod(meshes):
-    """Keep one complete Rocketbox LOD for a good mobile quality/size balance."""
+    """Prefer an authored Rocketbox LOD; otherwise build a safe mobile mesh LOD."""
     priorities = ("midpoly", "lowpoly", "ultralowpoly", "hipoly")
     available = {
         level: [o for o in meshes if f"_{level}_" in o.name.lower()]
         for level in priorities
     }
     chosen = next((level for level in priorities if available[level]), None)
-    if not chosen:
-        log("No named LOD found; keeping imported meshes unchanged.")
-        return meshes, "original"
-    keep = available[chosen]
+    if chosen:
+        keep = available[chosen]
+        for obj in meshes:
+            if obj not in keep:
+                bpy.data.objects.remove(obj, do_unlink=True)
+        log(f"Mobile LOD: {chosen}; kept {len(keep)} mesh objects")
+        return keep, chosen
+
+    # Female_Adult_08 facial export has no separately named LOD meshes.
+    # Decimate static/body meshes, but preserve face blendshapes exactly.
+    changed = []
     for obj in meshes:
-        if obj not in keep:
-            bpy.data.objects.remove(obj, do_unlink=True)
-    log(f"Mobile LOD: {chosen}; kept {len(keep)} mesh objects")
-    return keep, chosen
+        if obj.data.shape_keys and len(obj.data.shape_keys.key_blocks) > 1:
+            log(f"Preserving facial morph mesh without decimation: {obj.name}")
+            continue
+        before = len(obj.data.polygons)
+        if before < 500:
+            continue
+        modifier = obj.modifiers.new("RacterAI_Mobile_Decimate", "DECIMATE")
+        modifier.ratio = 0.58
+        modifier.use_collapse_triangulate = True
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        try:
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+            changed.append(f"{obj.name}:{before}->{len(obj.data.polygons)}")
+        except Exception as exc:
+            obj.modifiers.remove(modifier)
+            log(f"Decimation skipped for {obj.name}: {exc}")
+        finally:
+            obj.select_set(False)
+    log("Generated mobile LOD: " + (", ".join(changed) if changed else "no safe meshes to decimate"))
+    return meshes, "generated-mobile-decimated"
 
 
-def limit_texture_resolution(max_dimension=2048):
-    """Downscale oversized textures while preserving alpha and all PBR maps."""
+def limit_texture_resolution(max_dimension=1024):
+    """Resize embedded PBR textures for mobile while preserving colour and alpha."""
     changed = []
     seen = set()
     for image in bpy.data.images:
