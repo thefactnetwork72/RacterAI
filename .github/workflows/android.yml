@@ -4,7 +4,7 @@ on:
   branches: [main]
  workflow_dispatch:
 permissions:
- contents: read
+ contents: write
 jobs:
  build:
   runs-on: ubuntu-latest
@@ -24,6 +24,36 @@ jobs:
           if not data.startswith(magic):
               raise SystemExit(f"Invalid KTX1 environment asset: {name}")
       PY
+   - name: Download and pin the new lightweight video avatar
+     run: |
+      mkdir -p app/src/main/assets
+      curl --fail --location --retry 4 --retry-all-errors \
+       "https://models.codelove.in/models/female-adult-03.glb" \
+       --output app/src/main/assets/video_character.glb
+      python3 - <<'PY'
+      from pathlib import Path
+      p = Path("app/src/main/assets/video_character.glb")
+      data = p.read_bytes()
+      if len(data) < 100_000 or data[:4] != b"glTF":
+          raise SystemExit("Downloaded video avatar is not a valid GLB")
+      print(f"New video avatar verified: {len(data)} bytes")
+      PY
+      cat > app/src/main/assets/VIDEO_AVATAR_LICENSE.txt <<'EOF'
+      Model: Female Adult 03
+      Source: https://models.codelove.in/models/female-adult-03/
+      Download: https://models.codelove.in/models/female-adult-03.glb
+      License: MIT. The source model page states that the license is embedded in the GLB.
+      Keep this notice with the model when redistributing.
+      EOF
+      git config user.name "github-actions[bot]"
+      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      git add app/src/main/assets/video_character.glb app/src/main/assets/VIDEO_AVATAR_LICENSE.txt
+      if git diff --cached --quiet; then
+       echo "New video avatar asset is already pinned in the repository."
+      else
+       git commit -m "Add new lightweight Female Adult 03 video avatar"
+       git push origin HEAD:main
+      fi
    - uses: actions/setup-java@v4
      with:
       distribution: temurin
