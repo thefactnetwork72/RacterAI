@@ -2,15 +2,19 @@ name: Android Debug APK
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'models/**'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -27,7 +31,7 @@ jobs:
           blender --background --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
       - name: Download official Rocketbox Female_Adult_08 source
         run: |
-          mkdir -p "$RUNNER_TEMP/rocketbox/Textures" app/src/main/assets/models
+          mkdir -p "$RUNNER_TEMP/rocketbox/Textures" models
           BASE="https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Adults/Female_Adult_08"
           download() {
             local url="$1"
@@ -46,18 +50,32 @@ jobs:
           for MAP in f008_body_color.tga f008_body_normal.tga f008_body_specular.tga f008_head_color.tga f008_head_normal.tga f008_head_specular.tga f008_opacity_color.tga; do
             download "$BASE/Textures/$MAP" "$RUNNER_TEMP/rocketbox/Textures/$MAP"
           done
-      - name: Convert rigged Rocketbox model to optimized GLB
+      - name: Convert rigged Rocketbox model to repository GLB
         run: |
-          blender --background --python scripts/export_rocketbox_glb.py --             --fbx "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"             --textures "$RUNNER_TEMP/rocketbox/Textures"             --output "$GITHUB_WORKSPACE/app/src/main/assets/models/character.glb"
-      - name: Verify generated GLB exists
+          blender --background --python scripts/export_rocketbox_glb.py --             --fbx "$RUNNER_TEMP/rocketbox/Female_Adult_08.fbx"             --textures "$RUNNER_TEMP/rocketbox/Textures"             --output "$GITHUB_WORKSPACE/models/character.glb"
+          test -s models/character.glb
+          sha256sum models/character.glb > models/character.sha256
+          ls -lh models/character.glb models/character.sha256
+      - name: Store updated model in repository
         run: |
-          test -s app/src/main/assets/models/character.glb
-          ls -lh app/src/main/assets/models/character.glb
-      - name: Build debug APK
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/character.glb models/character.sha256
+          if ! git diff --cached --quiet; then
+            git commit -m "Store generated Rocketbox avatar model"
+            git push origin HEAD:main
+          else
+            echo "Repository avatar model is already up to date."
+          fi
+      - name: Build debug APK without bundling the 47 MB model
         run: gradle --no-daemon assembleDebug
-      - name: Verify GLB is packaged inside APK
+      - name: Verify GLB is not packaged in APK
         run: |
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/models/character.glb'
+          if unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'assets/models/character.glb'; then
+            echo "ERROR: GLB must stay in the repository, not inside the APK."
+            exit 1
+          fi
+          echo "Verified: APK does not bundle the 47 MB character model."
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
