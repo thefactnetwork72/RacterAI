@@ -22,12 +22,27 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import com.google.android.filament.Camera
+import com.google.android.filament.Filament
 import com.google.android.filament.View
 import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.ModelViewer
 import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.tan
+
+private object VideoAvatarFilament {
+    @Volatile private var initialized = false
+
+    @Synchronized
+    fun initialize() {
+        if (!initialized) {
+            // Loads libfilament-jni.so and registers Filament native methods.
+            // This MUST happen before ModelViewer constructs Engine.create().
+            Filament.init()
+            initialized = true
+        }
+    }
+}
 
 private data class VideoAvatarSession(
     val viewer: ModelViewer,
@@ -67,6 +82,7 @@ internal fun VideoAvatarScene(
                     setBackgroundColor(android.graphics.Color.rgb(38, 52, 69))
                 }
                 try {
+                    VideoAvatarFilament.initialize()
                     val viewer = ModelViewer(surface)
                     viewer.view.blendMode = View.BlendMode.OPAQUE
                     viewer.view.renderQuality = viewer.view.renderQuality.apply {
