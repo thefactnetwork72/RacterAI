@@ -48,6 +48,30 @@ class MainActivity : Activity() {
                     view: WebView,
                     request: android.webkit.WebResourceRequest
                 ): android.webkit.WebResourceResponse? {
+                    // Serve the generated GLB explicitly. This avoids WebViewAssetLoader
+                    // path/MIME edge cases for binary model assets on Android WebView.
+                    if (request.url.path == "/assets/models/character.glb") {
+                        return try {
+                            android.webkit.WebResourceResponse(
+                                "model/gltf-binary",
+                                "binary",
+                                200,
+                                "OK",
+                                mapOf("Access-Control-Allow-Origin" to "*"),
+                                assets.open("models/character.glb")
+                            )
+                        } catch (error: Exception) {
+                            android.util.Log.e("RacterAI", "character.glb missing from APK assets", error)
+                            android.webkit.WebResourceResponse(
+                                "text/plain",
+                                "utf-8",
+                                404,
+                                "Model asset missing in APK",
+                                emptyMap(),
+                                error.message.orEmpty().byteInputStream()
+                            )
+                        }
+                    }
                     return assetLoader.shouldInterceptRequest(request.url)
                         ?: super.shouldInterceptRequest(view, request)
                 }
